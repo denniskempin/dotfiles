@@ -1,21 +1,15 @@
 Host dev-local
-  HostName dev-local.orb.local
-  HostKeyAlias dev-local.orb.local
-  User denniskempin
-  ForwardAgent yes
+  HostName 127.0.0.1
+  Port 32222
+  User dev-local
+  IdentityFile ~/.orbstack/ssh/id_ed25519
   IdentitiesOnly yes
-  IdentityFile ~/.ssh/id_ed25519_1password.pub
+  UserKnownHostsFile ~/.orbstack/ssh/known_hosts
+  ProxyCommand '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper' ssh-proxy-fdpass 501 /Users/denniskempin
+  ForwardAgent yes
   ServerAliveInterval 15
 
-Host dev-remote
-  HostKeyAlias dev-remote.sprite.local
-  User sprite
-  ForwardAgent yes
-  IdentitiesOnly yes
-  IdentityFile ~/.ssh/id_ed25519_1password.pub
-  ProxyCommand /etc/profiles/per-user/denniskempin/bin/sprite exec --no-port-forward -s %n -- /home/%r/.local/libexec/dev-sshd
-  ServerAliveInterval 30
-  ServerAliveCountMax 3
+Include ~/.orbstack/ssh/config
 
 Host 192.168.0.238
   HostName 192.168.0.238

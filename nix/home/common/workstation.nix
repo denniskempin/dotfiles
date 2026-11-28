@@ -1,5 +1,5 @@
 # Home configuration for main systems (thin-client macOS host and workstations).
-# Language toolchains and build helpers live in dev-vm.nix.
+# Language toolchains and build helpers live in dev-local.nix / dev-remote.nix.
 { pkgs, ... }:
 {
   imports = [

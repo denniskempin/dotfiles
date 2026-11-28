@@ -3,10 +3,9 @@
 
 Subcommands:
   dev [local|remote]            Attach to a VM (default: local)
-  dev attach [local|remote]     Attach to a VM over SSH
+  dev attach [local|remote]     Attach to dev-local over SSH or dev-remote via sprite console
   dev setup <local|remote>      Provision, bootstrap, and verify a VM
-  dev verify <local|remote>     Verify isolation, toolchain, and SSH forwarding
-  dev sandbox <name>            Launch an ephemeral Sprite console without agent forwarding
+  dev verify <local|remote>     Run the end-to-end smoke check on a VM
 """
 
 from __future__ import annotations
@@ -15,15 +14,13 @@ import argparse
 from dataclasses import dataclass
 import getpass
 import io
-import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tarfile
-from typing import Any, Sequence
-import urllib.parse
+from typing import Sequence
 
 ORB_VM_NAME = os.environ.get("ORB_VM_NAME", "dev-local")
 ORB_VM_USER = os.environ.get("ORB_VM_USER", "denniskempin")
@@ -32,14 +29,12 @@ SPRITE_VM_NAME = os.environ.get("SPRITE_NAME", "dev-remote")
 DEFAULT_DOTFILES = Path(os.environ.get("DOTFILES", str(Path.home() / "dotfiles")))
 
 TARGET_ALIASES = frozenset({"local", "dev-local", "remote", "dev-remote"})
-SANDBOX_NAME_RE = re.compile(r"^sandbox-[a-z0-9][a-z0-9-]*$")
 
 
 @dataclass(frozen=True)
 class Target:
     kind: str  # "local" | "remote"
-    ssh_host: str
-    host_key_alias: str
+    ssh_host: str | None
     vm_name: str
 
 
@@ -50,15 +45,13 @@ def resolve_target(name: str) -> Target:
         return Target(
             kind="local",
             ssh_host="dev-local",
-            host_key_alias=f"{vm_name}.orb.local",
             vm_name=vm_name,
         )
     if name in ("remote", "dev-remote"):
         vm_name = SPRITE_VM_NAME
         return Target(
             kind="remote",
-            ssh_host="dev-remote",
-            host_key_alias=f"{vm_name}.sprite.local",
+            ssh_host=None,
             vm_name=vm_name,
         )
     raise ValueError(
@@ -67,24 +60,12 @@ def resolve_target(name: str) -> Target:
 
 
 def _ssh_target_args(target: Target) -> list[str]:
-    """Return SSH -o overrides when VM name or user differs from ssh config defaults."""
-    opts: list[str] = []
-    if target.kind == "local":
-        if target.vm_name != "dev-local":
-            opts.extend([
-                "-o", f"HostName={target.host_key_alias}",
-                "-o", f"HostKeyAlias={target.host_key_alias}",
-            ])
-        if ORB_VM_USER != "denniskempin":
-            opts.extend(["-o", f"User={ORB_VM_USER}"])
-    elif target.kind == "remote":
-        if target.vm_name != "dev-remote":
-            opts.extend([
-                "-o", f"HostKeyAlias={target.host_key_alias}",
-                "-o",
-                f"ProxyCommand=sprite exec --no-port-forward -s {target.vm_name} -- /home/%r/.local/libexec/dev-sshd",
-            ])
-    return opts
+    """Return SSH -o overrides when local VM name or user differs from ssh config defaults."""
+    if target.kind != "local":
+        raise ValueError(f"SSH is not supported for target {target.vm_name!r} (kind={target.kind!r})")
+    if target.vm_name != "dev-local" or ORB_VM_USER != "denniskempin":
+        return ["-o", f"User={ORB_VM_USER}@{target.vm_name}"]
+    return []
 
 
 def _augmented_path(base_env: dict[str, str]) -> str:
@@ -132,18 +113,6 @@ def _guest_exec_prefix(target: Target) -> list[str]:
     return ["sprite", "exec", "--no-port-forward", "-s", target.vm_name, "--"]
 
 
-def evict_known_host(host_key_alias: str) -> None:
-    """Remove stale host key for a recreated VM."""
-    subprocess.run(
-        ["ssh-keygen", "-R", host_key_alias],
-        env=clean_env(),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-
-
 def orb_exists(vm_name: str) -> bool:
     """Return True if an OrbStack VM with vm_name exists."""
     res = subprocess.run(
@@ -166,49 +135,9 @@ def _looks_like_not_found(text: str) -> bool:
     )
 
 
-def _parse_sprite_info_text(text: str) -> dict[str, Any]:
-    info: dict[str, Any] = {"_raw": text}
-    match = re.search(r"Auth:\s*(\S+)", text)
-    if match:
-        info["auth"] = match.group(1)
-    return info
-
-
-def sprite_info_json(vm_name: str) -> dict[str, Any] | None:
-    """Fetch Sprite metadata via `sprite api`, falling back to `sprite info`."""
-    encoded_name = urllib.parse.quote(vm_name, safe="")
-    api_res = subprocess.run(
-        ["sprite", "api", f"/v1/sprites/{encoded_name}"],
-        env=clean_env(),
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    api_error = ""
-    if api_res.returncode == 0:
-        try:
-            data = json.loads(api_res.stdout)
-        except json.JSONDecodeError:
-            data = None
-            api_error = api_res.stdout.strip()
-        if isinstance(data, dict):
-            has_sprite_fields = any(
-                key in data for key in ("name", "id", "url", "url_settings", "url_auth", "auth")
-            )
-            if has_sprite_fields:
-                return data
-            err_text = f"{data.get('error', '')} {data.get('message', '')}".strip()
-            if data.get("status") == 404 or _looks_like_not_found(err_text):
-                return None
-            api_error = err_text or api_res.stdout.strip()
-    else:
-        combined = f"{api_res.stdout}\n{api_res.stderr}"
-        if _looks_like_not_found(combined) and "unknown" not in combined.lower():
-            return None
-        api_error = combined.strip()
-
-    info_res = subprocess.run(
+def sprite_exists(vm_name: str) -> bool:
+    """Return True if a Fly.io Sprite with vm_name exists."""
+    res = subprocess.run(
         ["sprite", "info", "-s", vm_name],
         env=clean_env(),
         stdin=subprocess.DEVNULL,
@@ -216,55 +145,13 @@ def sprite_info_json(vm_name: str) -> dict[str, Any] | None:
         text=True,
         check=False,
     )
-    info_combined = f"{info_res.stdout}\n{info_res.stderr}".strip()
-    if info_res.returncode != 0:
-        if _looks_like_not_found(info_combined):
-            return None
-        detail = info_combined or api_error or f"exit code {info_res.returncode}"
-        raise RuntimeError(f"Failed to query Sprite {vm_name!r}: {detail}")
-    if not info_res.stdout.strip():
-        if _looks_like_not_found(info_combined):
-            return None
-        detail = info_combined or api_error or "empty response from `sprite info`"
-        raise RuntimeError(f"Failed to query Sprite {vm_name!r}: {detail}")
-    return _parse_sprite_info_text(info_res.stdout)
-
-
-def _extract_auth_from_dict(data: dict[str, Any]) -> str | None:
-    url_settings = data.get("url_settings")
-    if isinstance(url_settings, dict) and url_settings.get("auth"):
-        return str(url_settings["auth"])
-    if data.get("url_auth"):
-        return str(data["url_auth"])
-    if data.get("auth"):
-        return str(data["auth"])
-    return None
-
-
-def sprite_url_auth(vm_name: str) -> str | None:
-    """Return Sprite URL auth mode (e.g. 'sprite' or 'public'), or None if unavailable."""
-    data = sprite_info_json(vm_name)
-    if data is None:
-        return None
-    auth = _extract_auth_from_dict(data)
-    if auth is not None:
-        return auth
-
-    # JSON response lacked an explicit auth field; fall back to `sprite info`.
-    if "_raw" not in data:
-        info_res = subprocess.run(
-            ["sprite", "info", "-s", vm_name],
-            env=clean_env(),
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if info_res.returncode == 0:
-            match = re.search(r"Auth:\s*(\S+)", info_res.stdout)
-            if match:
-                return match.group(1)
-    return None
+    combined = f"{res.stdout}\n{res.stderr}".strip()
+    if res.returncode == 0 and res.stdout.strip():
+        return True
+    if _looks_like_not_found(combined):
+        return False
+    detail = combined or f"exit code {res.returncode}"
+    raise RuntimeError(f"Failed to query Sprite {vm_name!r}: {detail}")
 
 
 def check_dotfiles_repo_state(dotfiles_dir: Path) -> tuple[bool, int]:
@@ -352,8 +239,13 @@ def build_local_dotfiles_tarball(dotfiles_dir: Path) -> bytes:
 
 
 def cmd_attach(target: Target) -> int:
-    """Attach to target VM over SSH."""
+    """Attach to target VM (SSH for local OrbStack; sprite console for remote Sprite)."""
     env = interactive_env()
+    if target.kind == "remote":
+        env.pop("SSH_AUTH_SOCK", None)
+        os.execvpe("sprite", ["sprite", "console", "-s", target.vm_name], env)
+        return 0
+    assert target.ssh_host is not None
     os.execvpe(
         "ssh",
         ["ssh", *_ssh_target_args(target), target.ssh_host],
@@ -362,94 +254,40 @@ def cmd_attach(target: Target) -> int:
     return 0
 
 
-def verify_vm(
-    target: Target,
-    *,
-    sign: bool = False,
-    allow_local_dotfiles: bool = False,
-) -> int:
-    """Run all host-side and guest-side verification stages for a dev VM."""
+def verify_vm(target: Target, *, repo: str | None = None) -> int:
+    """Connect to a dev VM and run its end-to-end smoke check."""
     print(f"Verifying {target.vm_name}...")
     env = clean_env()
+    selfcheck_args = ["--repo", repo] if repo else []
 
-    # 1. Remote Sprite URL auth must be private ("sprite").
-    if target.kind == "remote":
-        auth = sprite_url_auth(target.vm_name)
-        if auth == "sprite":
-            print("[PASS] sprite URL auth is private (sprite)")
-        else:
-            print(
-                f"[FAIL] sprite URL auth is not private (expected 'sprite', got {auth!r})",
-                file=sys.stderr,
-            )
-            return 1
-
-    # 2. Clean login bash check (zero stderr noise).
-    login_cmd = [*_guest_exec_prefix(target), "bash", "-lc", "printf OK"]
-    login_res = subprocess.run(
-        login_cmd,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if login_res.returncode == 0 and login_res.stdout == "OK" and login_res.stderr == "":
-        print("[PASS] clean login bash (no stderr warnings)")
+    if target.kind == "local":
+        assert target.ssh_host is not None
+        cmd = [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "StrictHostKeyChecking=accept-new",
+            *_ssh_target_args(target),
+            target.ssh_host,
+            "~/.nix-profile/bin/dev-vm-selfcheck",
+            *selfcheck_args,
+        ]
     else:
-        print(
-            f"[FAIL] login bash check failed "
-            f"(rc={login_res.returncode}, out={login_res.stdout!r}, err={login_res.stderr!r})",
-            file=sys.stderr,
-        )
-        return 1
+        cmd = [
+            *_guest_exec_prefix(target),
+            "bash",
+            "-c",
+            'exec "${HOME}/.nix-profile/bin/dev-vm-selfcheck" "$@"',
+            "--",
+            *selfcheck_args,
+        ]
 
-    # 3. Non-SSH guest self-check.
-    non_ssh_args = ["--non-ssh"]
-    if allow_local_dotfiles:
-        non_ssh_args.append("--allow-local-dotfiles")
-    guest_cmd = [
-        *_guest_exec_prefix(target),
-        "bash",
-        "-c",
-        'exec "${HOME}/.nix-profile/bin/dev-vm-selfcheck" "$@"',
-        "--",
-        *non_ssh_args,
-    ]
-    guest_res = subprocess.run(
-        guest_cmd,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        check=False,
-    )
-    if guest_res.returncode != 0:
-        print(f"[FAIL] guest non-SSH selfcheck failed on {target.vm_name}", file=sys.stderr)
-        return 1
-
-    # 4. SSH self-check (agent forwarding + optional live commit signing).
-    ssh_cmd = [
-        "ssh",
-        "-o",
-        "BatchMode=yes",
-        "-o",
-        "ConnectTimeout=10",
-        "-o",
-        "StrictHostKeyChecking=accept-new",
-        *_ssh_target_args(target),
-        target.ssh_host,
-        "~/.nix-profile/bin/dev-vm-selfcheck",
-        "--ssh",
-    ]
-    if sign:
-        ssh_cmd.append("--sign")
-    ssh_res = subprocess.run(
-        ssh_cmd,
-        env=env,
-        stdin=subprocess.DEVNULL,
-        check=False,
-    )
-    if ssh_res.returncode != 0:
-        print(f"[FAIL] SSH selfcheck failed on {target.ssh_host}", file=sys.stderr)
+    res = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, check=False)
+    if res.returncode != 0:
+        print(f"[FAIL] selfcheck failed on {target.vm_name}", file=sys.stderr)
         return 1
 
     print(f"Verified {target.vm_name} cleanly.")
@@ -495,7 +333,6 @@ def cmd_setup(
 
     # 2. Provision / recreate VM.
     created = False
-    evicted = False
     if target.kind == "local":
         exists = orb_exists(target.vm_name)
         if recreate and exists:
@@ -506,8 +343,6 @@ def cmd_setup(
                 stdin=subprocess.DEVNULL,
                 check=True,
             )
-            evict_known_host(target.host_key_alias)
-            evicted = True
             exists = False
         if not exists:
             print(
@@ -521,8 +356,6 @@ def cmd_setup(
                 check=True,
             )
             created = True
-            if not evicted:
-                evict_known_host(target.host_key_alias)
         subprocess.run(
             ["orb", "start", target.vm_name],
             env=env,
@@ -530,7 +363,7 @@ def cmd_setup(
             check=True,
         )
     else:
-        exists = sprite_info_json(target.vm_name) is not None
+        exists = sprite_exists(target.vm_name)
         if recreate and exists:
             print(f"Destroying existing Sprite {target.vm_name}...")
             subprocess.run(
@@ -539,8 +372,6 @@ def cmd_setup(
                 stdin=subprocess.DEVNULL,
                 check=True,
             )
-            evict_known_host(target.host_key_alias)
-            evicted = True
             exists = False
         if not exists:
             print(f"Creating Sprite {target.vm_name}...")
@@ -551,8 +382,6 @@ def cmd_setup(
                 check=True,
             )
             created = True
-            if not evicted:
-                evict_known_host(target.host_key_alias)
 
     # 3. Optional one-way tarball sync of local dotfiles (no .git directory).
     if sync_local:
@@ -576,16 +405,15 @@ def cmd_setup(
 
     # 4. Stream stage-0 bootstrap script into the VM.
     bootstrap_script = bootstrap_path.read_bytes()
-    bootstrap_cmd = [*_guest_exec_prefix(target), "bash", "-s", "--", "--profile", "dev-vm"]
-    if sync_local:
-        bootstrap_cmd.append("--skip-git-sync")
-    print(f"==> Bootstrapping {target.vm_name} via scripts/bootstrap-linux.sh...")
+    bootstrap_profile = "dev-remote" if target.kind == "remote" else "dev-local"
+    bootstrap_cmd = [*_guest_exec_prefix(target), "bash", "-s", "--", "--profile", bootstrap_profile]
+    print(f"==> Bootstrapping {target.vm_name} via scripts/bootstrap-linux.sh ({bootstrap_profile})...")
     subprocess.run(bootstrap_cmd, input=bootstrap_script, env=env, check=True)
 
     # 5. Verify VM unless skipped.
     if not skip_verify:
         print(f"==> Verifying {target.vm_name}...")
-        rc = verify_vm(target, sign=False, allow_local_dotfiles=sync_local)
+        rc = verify_vm(target)
         if rc != 0:
             return rc
 
@@ -603,69 +431,6 @@ def cmd_setup(
     return 0
 
 
-def normalize_sandbox_name(name: str) -> str:
-    """Ensure a sandbox Sprite name starts with 'sandbox-' and uses safe characters."""
-    cleaned = name.strip()
-    if not cleaned:
-        raise ValueError("Sandbox name must not be empty")
-    normalized = cleaned if cleaned.startswith("sandbox-") else f"sandbox-{cleaned}"
-    if not SANDBOX_NAME_RE.match(normalized):
-        raise ValueError(
-            f"Invalid sandbox name {name!r}; expected lowercase alphanumeric and hyphens "
-            "(matching ^sandbox-[a-z0-9][a-z0-9-]*$)"
-        )
-    return normalized
-
-
-def cmd_sandbox(name: str, *, keep: bool = False) -> int:
-    """Create an ephemeral Sprite sandbox with zero SSH agent forwarding."""
-    sandbox_name = normalize_sandbox_name(name)
-    subprocess.run(
-        ["sprite", "create", "--skip-console", sandbox_name],
-        env=clean_env(),
-        stdin=subprocess.DEVNULL,
-        check=True,
-    )
-    console_env = interactive_env()
-    console_env.pop("SSH_AUTH_SOCK", None)
-    try:
-        auth = sprite_url_auth(sandbox_name)
-        if auth != "sprite":
-            print(
-                f"Error: sandbox {sandbox_name} URL auth is not private "
-                f"(expected 'sprite', got {auth!r})",
-                file=sys.stderr,
-            )
-            return 1
-        res = subprocess.run(
-            ["sprite", "console", "-s", sandbox_name],
-            env=console_env,
-            check=False,
-        )
-        return res.returncode
-    finally:
-        if keep:
-            print(
-                f"Keeping sandbox {sandbox_name} (--keep). "
-                f"Destroy later with: sprite destroy --force {sandbox_name}"
-            )
-        else:
-            print(f"Destroying ephemeral sandbox {sandbox_name}...")
-            destroy_res = subprocess.run(
-                ["sprite", "destroy", "--force", sandbox_name],
-                env=clean_env(),
-                stdin=subprocess.DEVNULL,
-                check=False,
-            )
-            if destroy_res.returncode != 0:
-                print(
-                    f"Warning: failed to destroy sandbox {sandbox_name} "
-                    f"(rc={destroy_res.returncode}); destroy manually with: "
-                    f"sprite destroy --force {sandbox_name}",
-                    file=sys.stderr,
-                )
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dev",
@@ -678,7 +443,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     target_choices = ["local", "dev-local", "remote", "dev-remote"]
 
-    p_attach = subparsers.add_parser("attach", help="Attach to a dev VM over SSH")
+    p_attach = subparsers.add_parser(
+        "attach",
+        help="Attach to dev-local over SSH or dev-remote via sprite console",
+    )
     p_attach.add_argument(
         "target",
         nargs="?",
@@ -710,28 +478,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip post-bootstrap verification",
     )
 
-    p_verify = subparsers.add_parser("verify", help="Verify a dev VM")
+    p_verify = subparsers.add_parser("verify", help="Run the end-to-end smoke check on a dev VM")
     p_verify.add_argument("target", choices=target_choices, help="Target VM")
     p_verify.add_argument(
-        "--sign",
-        action="store_true",
-        help="Run a live Git SSH commit-signing check over forwarded SSH_AUTH_SOCK",
-    )
-    p_verify.add_argument(
-        "--allow-local-dotfiles",
-        action="store_true",
-        help="Allow non-git local dotfiles synced via --sync-local",
-    )
-
-    p_sandbox = subparsers.add_parser(
-        "sandbox",
-        help="Start an ephemeral Fly.io Sprite console with no SSH agent forwarding",
-    )
-    p_sandbox.add_argument("name", help="Sandbox name (prefixed with 'sandbox-' if omitted)")
-    p_sandbox.add_argument(
-        "--keep",
-        action="store_true",
-        help="Keep the sandbox Sprite instead of destroying it on exit",
+        "--repo",
+        default=None,
+        help="GitHub owner/repo to test against (default: denniskempin/chip8emu)",
     )
 
     return parser
@@ -759,13 +511,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             skip_verify=args.skip_verify,
         )
     if args.command == "verify":
-        return verify_vm(
-            resolve_target(args.target),
-            sign=args.sign,
-            allow_local_dotfiles=args.allow_local_dotfiles,
-        )
-    if args.command == "sandbox":
-        return cmd_sandbox(args.name, keep=args.keep)
+        return verify_vm(resolve_target(args.target), repo=args.repo)
     raise AssertionError(f"Unhandled command: {args.command}")
 
 

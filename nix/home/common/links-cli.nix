@@ -15,12 +15,10 @@ in
     ".bashrc".source = link "bash/bashrc";
   };
 
-  # Apps that write state next to their config (fish, gh) get file links; the
-  # rest get the whole directory.
+  # Apps that write state next to their config (fish) get file links; the
+  # rest get the whole directory. (fish/config.fish is sourced via programs.fish.)
   xdg.configFile = {
     "fish/conf.d/00-paths.fish".source = link "fish/conf.d/00-paths.fish";
-    "fish/config.fish".source = link "fish/config.fish";
-    "gh/config.yml".source = link "gh/config.yml";
     "helix".source = link "helix";
     "nvim".source = link "nvim";
     "starship.toml".source = link "starship/starship.toml";

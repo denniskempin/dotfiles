@@ -224,8 +224,6 @@
   "task.allowAutomaticTasks": "off",
   "update.mode": "none",
   "extensions.autoUpdate": false,
-  "rust-analyzer.cargo.buildScripts.enable": false,
-  "rust-analyzer.procMacro.enable": false,
   "remote.autoForwardPorts": false,
   "remote.restoreForwardedPorts": false,
   "remote.autoForwardPortsSource": "output",

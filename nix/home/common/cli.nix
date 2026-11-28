@@ -1,14 +1,19 @@
-# CLI dev utilities shared across main systems and devcontainers.
+# CLI dev utilities shared across main systems, dev VMs, and devcontainers.
 { lib, pkgs, ... }:
 let
   fishPlugins = with pkgs.fishPlugins; [
     # nixpkgs marks fzf-fish broken on Darwin due to checkPhase's `script` wrapper.
-    (fzf-fish.overrideAttrs (old: {
-      doCheck = false;
-      meta = old.meta // {
-        broken = false;
-      };
-    }))
+    (
+      if pkgs.stdenv.hostPlatform.isDarwin then
+        fzf-fish.overrideAttrs (old: {
+          doCheck = false;
+          meta = old.meta // {
+            broken = false;
+          };
+        })
+      else
+        fzf-fish
+    )
     colored-man-pages
     grc
     plugin-git

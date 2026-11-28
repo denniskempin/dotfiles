@@ -1,6 +1,6 @@
 {
   "editor.rulers": [80, 100],
-  "editor.fontFamily": "Monaspace Neon",
+  "editor.fontFamily": "MonaspiceNe Nerd Font",
   "editor.tabSize": 4,
   "editor.bracketPairColorization.enabled": true,
   "editor.guides.bracketPairs": "active",
@@ -58,8 +58,7 @@
   // Enable (shift-)tab for indentation in visual mode
   "vim.visualModeKeyBindingsNonRecursive": [
     {
-      "before": ["S-Tab"],
-      "after": [],
+      "before": ["<S-Tab>"],
       "commands": [
         {
           "command": "editor.action.outdentLines",
@@ -68,8 +67,7 @@
       ],
     },
     {
-      "before": ["Tab"],
-      "after": [],
+      "before": ["<Tab>"],
       "commands": [
         {
           "command": "editor.action.indentLines",
@@ -82,57 +80,57 @@
   "vim.normalModeKeyBindings": [
     // Space + d: diagnostics
     {
-      "before": ["space", "d"],
+      "before": ["<space>", "d"],
       "commands": ["workbench.actions.view.problems"],
     },
     // Space + a: code action
     {
-      "before": ["space", "a"],
+      "before": ["<space>", "a"],
       "commands": ["editor.action.quickFix"],
     },
     // Space + f: open file
     {
-      "before": ["space", "f"],
+      "before": ["<space>", "f"],
       "commands": ["workbench.action.quickOpen"],
     },
     // Space + space: command palette
     {
-      "before": ["space", "space"],
+      "before": ["<space>", "<space>"],
       "commands": ["workbench.action.showCommands"],
     },
     // Space + s: go to symbol in file
     {
-      "before": ["space", "s"],
+      "before": ["<space>", "s"],
       "commands": ["workbench.action.gotoSymbol"],
     },
     // Space + S: go to symbol in workspace
     {
-      "before": ["space", "shift+s"],
+      "before": ["<space>", "S"],
       "commands": ["workbench.action.showAllSymbols"],
     },
     // Space + o: show outline
     {
-      "before": ["space", "o"],
+      "before": ["<space>", "o"],
       "commands": ["breadcrumbs.focusAndSelect"],
     },
     // Space + t: show terminal
     {
-      "before": ["space", "t"],
+      "before": ["<space>", "t"],
       "commands": ["workbench.action.terminal.toggleTerminal"],
     },
     // Space + r: rename
     {
-      "before": ["space", "r"],
+      "before": ["<space>", "r"],
       "commands": ["editor.action.rename"],
     },
-    // Space + enter: run recent task
+    // Space + x: run task
     {
-      "before": ["space", "x"],
+      "before": ["<space>", "x"],
       "commands": ["workbench.action.terminal.focus", "workbench.action.tasks.runTask"],
     },
     // Space + /: global search
     {
-      "before": ["space", "/"],
+      "before": ["<space>", "/"],
       "commands": ["workbench.action.findInFiles"],
     },
   ],
@@ -184,15 +182,11 @@
     "*.sfc": "hexEditor.hexedit",
   },
   "workbench.activityBar.location": "top",
-  "chromiumide.metrics.showMessage": false,
-  "chromiumide.metrics.collectMetrics": true,
-  "workbench.colorTheme": "Ayu Dark Bordered",
-  "tabnine.experimentalAutoImports": true,
+  "workbench.colorTheme": "Ayu Mirage Bordered",
   "settingsSync.ignoredExtensions": ["github.copilot"],
   "[dockerfile]": {
     "editor.defaultFormatter": "ms-azuretools.vscode-docker",
   },
-  "chromiumide.hints.tooLargeWorkspace": false,
   //////////////////////////////////////////////////////////////////////////////////////////////////
   "[jsonc]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode",
@@ -201,20 +195,16 @@
   "go.toolsManagement.autoUpdate": false,
   "editor.accessibilitySupport": "off",
   "vim.easymotion": true,
-  "chromiumide.board": "brya",
   "extensions.ignoreRecommendations": true,
   "[rust]": {
     "editor.defaultFormatter": "rust-lang.rust-analyzer",
   },
-  "geminicodeassist.updateChannel": "dogfood",
   "git.openRepositoryInParentFolders": "never",
-  "geminicodeassist.project": "aipp-internal-testing",
   "javascript.inlayHints.functionLikeReturnTypes.enabled": true,
   "javascript.inlayHints.parameterNames.enabled": "literals",
   "javascript.inlayHints.parameterTypes.enabled": true,
   "javascript.inlayHints.propertyDeclarationTypes.enabled": true,
   "javascript.inlayHints.variableTypes.enabled": true,
-  "geminicodeassist.recitation.maxCitedLength": 0,
   "git.blame.editorDecoration.enabled": true,
   "update.showReleaseNotes": false,
   "github.copilot.nextEditSuggestions.enabled": true,
@@ -232,9 +222,11 @@
   "security.workspace.trust.enabled": true,
   "security.workspace.trust.startupPrompt": "always",
   "task.allowAutomaticTasks": "off",
-  "extensions.autoUpdate": "off",
+  "update.mode": "none",
+  "extensions.autoUpdate": false,
   "rust-analyzer.cargo.buildScripts.enable": false,
   "rust-analyzer.procMacro.enable": false,
+  "remote.autoForwardPorts": false,
   "remote.restoreForwardedPorts": false,
   "remote.autoForwardPortsSource": "output",
   "remote.SSH.defaultExtensions": [

@@ -1,11 +1,12 @@
 {
+  "base_keymap": "Zed",
   "auto_update": false,
   "telemetry": {
     "diagnostics": false,
     "metrics": false
   },
   "vim_mode": true,
-  "buffer_font_family": "Monaspace Neon",
+  "buffer_font_family": "MonaspiceNe Nerd Font",
   "buffer_font_size": 13,
   "theme": {
     "mode": "system",

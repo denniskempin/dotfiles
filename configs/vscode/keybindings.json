@@ -40,7 +40,7 @@
     "command": "workbench.action.gotoSymbol"
   },
   {
-    // hyper-n: (New) Split current editor to right
+    // hyper-\: (New) Split current editor to right
     "key": "ctrl+shift+alt+cmd+\\",
     "command": "workbench.action.splitEditorToRightGroup"
   },
@@ -59,19 +59,25 @@
   {
     // escape: Close the panel
     "key": "escape",
-    "command": "workbench.view.search",
+    "command": "workbench.action.closeSidebar",
     "when": "searchViewletFocus"
   },
   {
     // /: Search
     "key": "/",
     "command": "search.action.focusSearchFromResults",
-    "when": "searchViewletFocus"
+    "when": "searchViewletFocus && !inputBoxFocus"
   },
   {
-    // enter: Select problem and close panel
+    // enter: Select search result and close panel
     "key": "enter",
-    "command": "workbench.view.search",
+    "command": "runCommands",
+    "args": {
+      "commands": [
+        "list.select",
+        "workbench.action.closeSidebar"
+      ]
+    },
     "when": "searchViewletFocus && !inputBoxFocus"
   },
   {
@@ -92,12 +98,18 @@
     // /: Search
     "key": "/",
     "command": "problems.action.focusFilter",
-    "when": "focusedView == 'workbench.panel.markers.view'"
+    "when": "focusedView == 'workbench.panel.markers.view' && !problemsFilterFocus"
   },
   {
     // enter: Select problem and close panel
     "key": "enter",
-    "command": "workbench.actions.view.toggleProblems",
+    "command": "runCommands",
+    "args": {
+      "commands": [
+        "list.select",
+        "workbench.actions.view.toggleProblems"
+      ]
+    },
     "when": "problemFocus"
   },
   {
@@ -105,15 +117,5 @@
     "key": "enter",
     "command": "problems.action.focusProblemsFromFilter",
     "when": "problemsFilterFocus"
-  },
-
-  // Modal terminal view
-  {
-    "key": "ctrl+shift+alt+cmd+t",
-    "command": "workbench.action.terminal.toggleTerminal"
-  },
-  {
-    "key": "cmd+i",
-    "command": "composerMode.agent"
   }
 ]

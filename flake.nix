@@ -31,6 +31,8 @@
       ...
     }:
     let
+      identity = import ./nix/identity.nix;
+
       # A Mac is nix/hosts/<hostname>.nix plus one line below.
       mkDarwin =
         hostname:
@@ -51,10 +53,9 @@
       mkHome =
         {
           system,
-          username ? "denniskempin",
+          username ? identity.username,
           homeDirectory ? "/home/${username}",
           modules ? [
-            ./nix/home
             ./nix/home/linux.nix
           ],
         }:
@@ -68,6 +69,12 @@
           ];
         };
 
+      systems = [
+        "aarch64-darwin"
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+
       # Devcontainer home-manager configuration. Pass --impure so $USER and $HOME
       # resolve to the container user; pure eval falls back to vscode.
       mkDevcontainer =
@@ -75,11 +82,17 @@
         let
           envUser = builtins.getEnv "USER";
           envHome = builtins.getEnv "HOME";
+          username = if envUser != "" then envUser else "vscode";
         in
         mkHome {
-          inherit system;
-          username = if envUser != "" then envUser else "vscode";
-          homeDirectory = if envHome != "" then envHome else "/home/vscode";
+          inherit system username;
+          homeDirectory =
+            if envHome != "" then
+              envHome
+            else if username == "root" then
+              "/root"
+            else
+              "/home/${username}";
           modules = [ ./nix/home/devcontainer.nix ];
         };
 
@@ -90,11 +103,17 @@
         let
           envUser = builtins.getEnv "USER";
           envHome = builtins.getEnv "HOME";
-          username = if envUser != "" then envUser else "denniskempin";
+          username = if envUser != "" then envUser else identity.username;
         in
         mkHome {
           inherit system username;
-          homeDirectory = if envHome != "" then envHome else "/home/${username}";
+          homeDirectory =
+            if envHome != "" then
+              envHome
+            else if username == "root" then
+              "/root"
+            else
+              "/home/${username}";
           modules = [ ./nix/home/dev-vm.nix ];
         };
     in
@@ -106,9 +125,9 @@
       # home-manager looks up "$USER@$(hostname)" first, then "$USER", so the
       # plain entry covers any x86_64 machine with this home directory.
       homeConfigurations = {
-        "denniskempin" = mkHome {
+        "${identity.username}" = mkHome {
           system = "x86_64-linux";
-          homeDirectory = "/usr/local/google/home/denniskempin";
+          homeDirectory = "/usr/local/google/home/${identity.username}";
         };
         "devcontainer-x86_64" = mkDevcontainer "x86_64-linux";
         "devcontainer-aarch64" = mkDevcontainer "aarch64-linux";
@@ -116,7 +135,40 @@
         "dev-vm-aarch64" = mkDevVm "aarch64-linux";
       };
 
-      formatter = nixpkgs.lib.genAttrs [ "aarch64-darwin" "x86_64-linux" "aarch64-linux" ] (
+      checks = nixpkgs.lib.genAttrs systems (
+        system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+        in
+        {
+          dev-cli-tests =
+            pkgs.runCommand "dev-cli-tests"
+              {
+                nativeBuildInputs = [
+                  pkgs.python3
+                  pkgs.git
+                ];
+              }
+              ''
+                cd ${./.}
+                HOME="$TMPDIR" PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts/test_dev.py -v
+                touch "$out"
+              '';
+
+          shell-syntax =
+            pkgs.runCommand "shell-syntax"
+              {
+                nativeBuildInputs = [ pkgs.bash ];
+              }
+              ''
+                cd ${./.}
+                bash -n install.sh scripts/*.sh nix/home/dev-vm/*.sh configs/bash/bashrc
+                touch "$out"
+              '';
+        }
+      );
+
+      formatter = nixpkgs.lib.genAttrs systems (
         system: nixpkgs.legacyPackages.${system}.nixfmt-tree
       );
     };

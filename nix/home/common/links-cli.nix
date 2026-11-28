@@ -1,4 +1,4 @@
-# CLI app config links shared by main systems and devcontainers.
+# CLI app config links shared by main systems, dev VMs, and devcontainers.
 {
   config,
   lib,
@@ -13,7 +13,6 @@ in
 {
   home.file = {
     ".bashrc".source = link "bash/bashrc";
-    ".zshrc".source = link "bash/bashrc";
   };
 
   # Apps that write state next to their config (fish, gh) get file links; the
@@ -30,7 +29,7 @@ in
   # A missing checkout would leave every link above dangling without an error.
   home.activation.checkDotfiles = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
     if [ ! -d ${lib.escapeShellArg configs} ]; then
-      echo "Missing ${configs}; clone the dotfiles repo there first." >&2
+      printf 'Missing %s; clone the dotfiles repo there first.\n' ${lib.escapeShellArg configs} >&2
       exit 1
     fi
   '';

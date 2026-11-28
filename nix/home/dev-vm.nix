@@ -1,14 +1,40 @@
 # Home configuration for isolated Linux dev VMs (OrbStack and Fly.io Sprites).
 {
-  config,
+  lib,
   pkgs,
   ...
 }:
+let
+  identity = import ../identity.nix;
+
+  devVmSelfcheck = pkgs.writeShellScriptBin "dev-vm-selfcheck" ''
+    export PATH="$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:${
+      lib.makeBinPath (
+        with pkgs;
+        [
+          coreutils
+          curl
+          findutils
+          gnugrep
+          jq
+          openssh
+        ]
+      )
+    }:$PATH"
+    export DEV_VM_FULL_NAME=${lib.escapeShellArg identity.fullName}
+    export DEV_VM_EMAIL=${lib.escapeShellArg identity.email}
+    export DEV_VM_SSH_PUBLIC_KEY=${lib.escapeShellArg identity.sshPublicKey}
+    export DEV_VM_SSH_PUBLIC_KEY_BODY=${lib.escapeShellArg identity.sshPublicKeyBody}
+    export DEV_VM_DOTFILES_REPO=${lib.escapeShellArg identity.dotfilesHttpsRepo}
+    exec ${pkgs.bash}/bin/bash ${./dev-vm/selfcheck.sh} "$@"
+  '';
+in
 {
   imports = [
-    ./cli.nix
-    ./linux.nix
-    ./links-cli.nix
+    ./common/cli.nix
+    ./common/linux-base.nix
+    ./common/links-cli.nix
+    ./common/git-signing.nix
   ];
 
   home.packages = with pkgs; [
@@ -22,41 +48,65 @@
     trunk
 
     # Dev VM utilities.
+    devVmSelfcheck
     docker-client
     mosh
     nodejs_22
     openssh
     python3
-    tmux
   ];
 
-  # Linux-safe git config using forwarded 1Password SSH_AUTH_SOCK via OpenSSH ssh-keygen
-  # (rather than macOS op-ssh-sign) and including optional ~/.config/git/config.local.
-  xdg.configFile."git/config".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/dotfiles/configs/git/config-vm";
-
-  # Shared tmux config with OSC 52 clipboard passthrough and a stable SSH_AUTH_SOCK symlink.
-  xdg.configFile."tmux/tmux.conf".text = ''
-    set -g default-shell "${pkgs.fish}/bin/fish"
-    set -g default-terminal "tmux-256color"
-    set -as terminal-features ",xterm-256color:RGB,xterm-ghostty:RGB"
-    set -g mouse on
-    set -s set-clipboard on
-    set -g history-limit 50000
-    set -g escape-time 10
-    set -g update-environment "DISPLAY SSH_ASKPASS SSH_AGENT_PID SSH_CONNECTION WINDOWID XAUTHORITY"
-    set-environment -g SSH_AUTH_SOCK "$HOME/.ssh/ssh_auth_sock"
-  '';
-
-  # Maintain a stable SSH_AUTH_SOCK symlink on SSH logins without clobbering an active socket.
-  # Must produce zero stdout/stderr so scp, VS Code Remote-SSH, and Zed SSH never break.
-  home.file.".ssh/rc".text = ''
-    if [ -S "''${SSH_AUTH_SOCK:-}" ] && [ "''${SSH_AUTH_SOCK}" != "''${HOME}/.ssh/ssh_auth_sock" ]; then
-      if [ ! -S "''${HOME}/.ssh/ssh_auth_sock" ]; then
-        ln -sf "''${SSH_AUTH_SOCK}" "''${HOME}/.ssh/ssh_auth_sock"
-      fi
+  # Ensure ~/.ssh/authorized_keys is a regular mode-600 file containing the host's public key.
+  home.activation.ensureAuthorizedKeys = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ ! -v DRY_RUN ]; then
+      PATH="${
+        lib.makeBinPath (
+          with pkgs;
+          [
+            coreutils
+            gnugrep
+          ]
+        )
+      }:$PATH" \
+        DEV_VM_SSH_PUBLIC_KEY=${lib.escapeShellArg identity.sshPublicKey} \
+        DEV_VM_SSH_PUBLIC_KEY_BODY=${lib.escapeShellArg identity.sshPublicKeyBody} \
+        ${pkgs.bash}/bin/bash ${./dev-vm/ensure-authorized-keys.sh}
     fi
   '';
+
+  # Remove image-default ~/.gitconfig (e.g. Fly.io Sprites) and any stale
+  # ~/.ssh/ssh_auth_sock symlink left over from earlier setups.
+  home.activation.cleanupLegacyState = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ ! -v DRY_RUN ]; then
+      rm -f "$HOME/.gitconfig" "$HOME/.ssh/ssh_auth_sock"
+    fi
+  '';
+
+  # Enable rust-analyzer build scripts and proc macros inside the isolated VM
+  # for VS Code Remote-SSH sessions, preserving any existing Machine settings.
+  home.activation.enableVmRustAnalyzer = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ ! -v DRY_RUN ]; then
+      PATH="${
+        lib.makeBinPath (
+          with pkgs;
+          [
+            coreutils
+            jq
+          ]
+        )
+      }:$PATH" \
+        ${pkgs.bash}/bin/bash ${./dev-vm/enable-vm-rust-analyzer.sh}
+    fi
+  '';
+
+  # Inetd-mode SSH daemon wrapper for Fly.io Sprites (and other proxy-based VMs).
+  home.file.".local/libexec/dev-sshd" = {
+    executable = true;
+    text = ''
+      #!/bin/sh
+      PATH="${pkgs.openssh}/bin:$PATH" exec ${pkgs.bash}/bin/bash ${./dev-vm/dev-sshd.sh} "$@"
+    '';
+  };
 
   # Block automatic lifecycle scripts (postinstall) across npm/pnpm inside the VM.
   home.file.".npmrc".text = ''

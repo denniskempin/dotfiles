@@ -1,26 +1,23 @@
-# macOS-only home configuration. File links for every platform are in links.nix.
+# Home configuration for macOS (nix-darwin).
 { pkgs, ... }:
 let
-  # Sparkle reads these from the app's defaults domain. Checks and silent
-  # installs both stay off.
-  sparkleOff = {
-    SUEnableAutomaticChecks = false;
-    SUAutomaticallyUpdate = false;
-  };
+  identity = import ../identity.nix;
+
+  devCli = pkgs.writers.writePython3Bin "dev" { doCheck = false; } (
+    builtins.readFile ../../scripts/dev.py
+  );
 in
 {
-  # The 1Password CLI comes from programs._1password in nix/darwin.
-  home.packages = with pkgs; [
-    nerd-fonts.monaspace
+  imports = [
+    ./common/workstation.nix
   ];
 
-  # Ghostty turns Sparkle off in its own config (auto-update = off).
-  targets.darwin.defaults = {
-    "com.contextsformac.Contexts" = sparkleOff;
-    "dev.orbstack.OrbStack" = sparkleOff;
-    "org.hammerspoon.Hammerspoon" = sparkleOff;
-    "org.pqrs.Karabiner-Elements.Settings" = sparkleOff;
-    "org.yanex.marta" = sparkleOff;
-    "pl.maketheweb.TopNotch" = sparkleOff;
-  };
+  # The 1Password CLI comes from programs._1password in nix/darwin.
+  home.packages = [
+    devCli
+    pkgs.nerd-fonts.monaspace
+  ];
+
+  # Public key only (never private) so configs/ssh/config can enforce IdentitiesOnly yes.
+  home.file.".ssh/id_ed25519_1password.pub".text = "${identity.sshPublicKey}\n";
 }

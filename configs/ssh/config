@@ -1,23 +1,25 @@
 Host dev-local
   HostName dev-local.orb.local
+  HostKeyAlias dev-local.orb.local
   User denniskempin
   ForwardAgent yes
+  IdentitiesOnly yes
+  IdentityFile ~/.ssh/id_ed25519_1password.pub
   ServerAliveInterval 15
 
 Host dev-remote
+  HostKeyAlias dev-remote.sprite.local
   User sprite
   ForwardAgent yes
-  ProxyCommand sh -c 'PATH="/etc/profiles/per-user/$USER/bin:$HOME/.nix-profile/bin:$PATH" exec sprite exec --no-port-forward -s dev-remote -- /home/sprite/.nix-profile/bin/sshd -i -f /dev/null -h /home/sprite/.ssh/host_ed25519_key -o UsePAM=no -o PidFile=none -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o AllowAgentForwarding=yes -o "Subsystem sftp internal-sftp"'
+  IdentitiesOnly yes
+  IdentityFile ~/.ssh/id_ed25519_1password.pub
+  ProxyCommand /etc/profiles/per-user/denniskempin/bin/sprite exec --no-port-forward -s %n -- /home/%r/.local/libexec/dev-sshd
   ServerAliveInterval 30
   ServerAliveCountMax 3
 
 Host 192.168.0.238
   HostName 192.168.0.238
   User dennis
-  ForwardAgent no
-
-Host 192.168.0.283
-  HostName 192.168.0.283
   ForwardAgent no
 
 Host *

@@ -1,5 +1,4 @@
 format = """
-$shlvl\
 $directory\
 $git_branch\
 $git_commit\
@@ -10,8 +9,6 @@ $cmd_duration\
 $custom\
 $line_break\
 $jobs\
-$time\
-$status\
 $hostname\
 $character"""
 

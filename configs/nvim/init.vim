@@ -1,17 +1,20 @@
-set nocompatible            " disable compatibility to old-time vi
 set showmatch               " show matching
 set ignorecase              " case insensitive
+set smartcase               " case sensitive when search contains uppercase
 set hlsearch                " highlight search
 set incsearch               " incremental search
+set number                  " show line numbers
+set relativenumber          " show relative line numbers
 set mouse=a                 " enable mouse click
-set ttyfast                 " Speed up scrolling in Vim
 
-call plug#begin()
-    Plug 'kaicataldo/material.vim', { 'branch': 'main' }
-    Plug 'itchyny/lightline.vim'
-call plug#end()
+if exists('*plug#begin')
+    call plug#begin()
+        Plug 'kaicataldo/material.vim', { 'branch': 'main' }
+        Plug 'itchyny/lightline.vim'
+    call plug#end()
+endif
 
 set termguicolors
 let g:lightline = { 'colorscheme': 'material_vim' }
 let g:material_theme_style = 'darker'
-colorscheme material
+silent! colorscheme material

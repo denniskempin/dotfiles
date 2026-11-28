@@ -2,10 +2,12 @@
 {
   inputs,
   config,
+  lib,
   pkgs,
   ...
 }:
 let
+  identity = import ../identity.nix;
   user = config.system.primaryUser;
 
   # Taps beyond homebrew/core and homebrew/cask that brew refuses to load until
@@ -20,7 +22,7 @@ in
 
   nixpkgs.config.allowUnfree = true;
 
-  system.primaryUser = "denniskempin";
+  system.primaryUser = lib.mkDefault identity.username;
   time.timeZone = "America/Los_Angeles";
 
   # nix-darwin only manages users listed in users.knownUsers, and the admin
@@ -48,6 +50,8 @@ in
       "nix-command"
       "flakes"
     ];
+    substituters = [ "https://cache.nixos.org" ];
+    trusted-substituters = [ ];
   };
 
   nix.gc = {
@@ -89,7 +93,6 @@ in
     # Replace an old .backup instead of failing on a second collision.
     overwriteBackup = true;
     users.${user}.imports = [
-      ../home
       ../home/darwin.nix
     ];
   };

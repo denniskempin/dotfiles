@@ -16,7 +16,7 @@
       cleanup = "check";
     };
 
-    # Shared CLI tools come from nixpkgs in nix/home/default.nix. fish stays
+    # Shared CLI tools come from nixpkgs in nix/home/common/cli.nix. fish stays
     # here as the login shell.
     brews = [
       "fish"

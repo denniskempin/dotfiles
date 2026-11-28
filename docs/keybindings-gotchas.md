@@ -100,4 +100,4 @@ The window list (F) and Dashboard (D) are OmniWM panels. Once open they handle t
 
 ## Install
 
-`nix/home/links.nix` links `~/.hammerspoon` to `configs/hammerspoon`, `~/.config/karabiner/karabiner.json` to `configs/karabiner/karabiner.json`, and `~/.config/omniwm/settings.toml` to `configs/omniwm/settings.toml`. An older copy of `karabiner.json` that mapped Caps Lock to Hyper or Escape has been deleted, so a rebuild cannot bring that profile back.
+`nix/home/common/links.nix` links `~/.hammerspoon` to `configs/hammerspoon`, `~/.config/karabiner/karabiner.json` to `configs/karabiner/karabiner.json`, and `~/.config/omniwm/settings.toml` to `configs/omniwm/settings.toml`. An older copy of `karabiner.json` that mapped Caps Lock to Hyper or Escape has been deleted, so a rebuild cannot bring that profile back.

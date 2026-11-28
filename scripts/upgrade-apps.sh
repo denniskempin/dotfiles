@@ -8,7 +8,7 @@
 # Packages installed from nixpkgs are left on their current pin.
 set -euo pipefail
 
-export PATH="/opt/homebrew/bin:/run/current-system/sw/bin:${PATH}"
+export PATH="/opt/homebrew/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:${PATH}"
 
 repo="${DOTFILES:-${HOME}/dotfiles}"
 cd "${repo}"
@@ -22,13 +22,15 @@ sudo darwin-rebuild switch --flake "${repo}"
 echo "Upgrading formulae and casks..."
 # --greedy includes casks that update themselves. brew upgrade skips those,
 # and it quits a running app so the new copy can replace it.
+export HOMEBREW_NO_AUTO_UPDATE=1
+export HOMEBREW_NO_INSTALL_FROM_API=1
 brew upgrade --greedy
 
 echo "Upgrading Mac App Store apps..."
 if command -v mas >/dev/null 2>&1; then
   mas upgrade
 else
-  nix shell nixpkgs#mas -c mas upgrade
+  nix shell --inputs-from "${repo}" nixpkgs#mas -c mas upgrade
 fi
 
 echo "Tap pins in flake.lock changed. Review the diff and commit it when you want this machine to keep these versions."

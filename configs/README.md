@@ -1,8 +1,9 @@
 # App configs
 
 Each directory holds one app's config, named as the app expects. To install
-one by hand, symlink it to the destination below. `nix/home/links.nix` makes
-the same links; keep the two in step.
+one by hand, symlink it to the destination below. Home Manager makes the same
+links across `nix/home/common/links.nix`, `nix/home/common/links-cli.nix`,
+`nix/home/dev-vm.nix`, and `nix/home/devcontainer.nix`; keep them in step.
 
 Where an app writes its own state next to the config, only the files are
 linked, not the directory.
@@ -10,19 +11,17 @@ linked, not the directory.
 | Directory | Destination | Platforms |
 | --- | --- | --- |
 | `1password/agent.toml` | `~/.config/1Password/ssh/agent.toml`, file only | macOS |
-| `bash/bashrc` | `~/.bashrc` and `~/.zshrc`. Starts fish for interactive shells | all |
-| `direnv/direnv.toml` | `~/.config/direnv/direnv.toml`, file only | macOS |
+| `bash/bashrc` | `~/.bashrc`. Starts fish for interactive shells | all |
 | `fish/config.fish`, `fish/conf.d/00-paths.fish` | `~/.config/fish/`, files only, same relative paths | all |
 | `gh/config.yml` | `~/.config/gh/config.yml`, file only. `hosts.yml` stays local | all |
 | `ghostty/` | `~/.config/ghostty` | macOS |
-| `git/config` | `~/.config/git/config`. Remove any `~/.gitconfig` | all |
-| `git/config-vm` | `~/.config/git/config` inside dev VMs (links `config.local` override) | Linux VMs |
+| `git/config` | Shared base Git config (linked directly in devcontainers and without Nix); Home Manager on macOS, Linux workstations (`common/links.nix`), and dev VMs (`dev-vm.nix`) imports `nix/home/common/git-signing.nix` to generate `~/.config/git/config` including it and layering SSH signing (`[gpg]`/`[commit]`, `user.signingkey` and `allowed_signers` from `nix/identity.nix`, macOS `op-ssh-sign`, and optional `config.local`). Remove any `~/.gitconfig` | all |
 | `hammerspoon/` | `~/.hammerspoon`. See `hammerspoon/AGENTS.md` for tests | macOS |
 | `helix/` | `~/.config/helix` | all |
 | `karabiner/karabiner.json` | `~/.config/karabiner/karabiner.json`, file only | macOS |
 | `nvim/` | `~/.config/nvim` | all |
 | `omniwm/settings.toml` | `~/.config/omniwm/settings.toml`, file only | macOS |
-| `ssh/config` | `~/.ssh/config`, file only | macOS |
+| `ssh/config` | `~/.ssh/config`, file only. Expects `~/.ssh/id_ed25519_1password.pub` (written by `nix/home/darwin.nix`) and references the Nix-installed `sprite` path on macOS | macOS |
 | `starship/starship.toml` | `~/.config/starship.toml` | all |
-| `vscode/settings.json`, `vscode/keybindings.json` | `~/Library/Application Support/Code/User/` | macOS |
-| `zed/settings.json` | `~/.config/zed/settings.json`, file only | all |
+| `vscode/settings.json`, `vscode/keybindings.json` | `~/Library/Application Support/Code/User/` (macOS) or `~/.config/Code/User/` (Linux) | macOS, Linux (main) |
+| `zed/settings.json` | `~/.config/zed/settings.json`, file only | macOS, Linux (main) |

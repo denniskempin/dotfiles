@@ -28,6 +28,7 @@ in
   // lib.optionalAttrs isDarwin {
     ".hammerspoon".source = link "hammerspoon";
     ".ssh/config".source = link "ssh/config";
+    ".zshrc".source = link "zsh/zshrc";
   };
 
   # Apps that write state next to their config (Karabiner, OmniWM) get file

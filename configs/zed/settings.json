@@ -1,4 +1,9 @@
 {
+  "icon_theme": {
+    "mode": "dark",
+    "light": "Zed (Default)",
+    "dark": "Zed (Default)"
+  },
   "base_keymap": "Zed",
   "auto_update": false,
   "telemetry": {
@@ -9,8 +14,8 @@
   "buffer_font_family": "MonaspiceNe Nerd Font",
   "buffer_font_size": 13,
   "theme": {
-    "mode": "system",
-    "dark": "Ayu Dark",
+    "mode": "dark",
+    "dark": "Ayu Mirage",
     "light": "Ayu Light"
   },
   "preferred_line_length": 100,

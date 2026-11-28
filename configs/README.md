@@ -25,3 +25,4 @@ linked, not the directory.
 | `starship/starship.toml` | `~/.config/starship.toml` | all |
 | `vscode/settings.json`, `vscode/keybindings.json` | `~/Library/Application Support/Code/User/` (macOS) or `~/.config/Code/User/` (Linux) | macOS, Linux (main) |
 | `zed/settings.json` | `~/.config/zed/settings.json`, file only | macOS, Linux (main) |
+| `zsh/zshrc` | `~/.zshrc`. Starts fish for interactive macOS shells | macOS |

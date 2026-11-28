@@ -16,11 +16,8 @@
       cleanup = "check";
     };
 
-    # Shared CLI tools come from nixpkgs in nix/home/common/cli.nix. fish stays
-    # here as the login shell.
-    brews = [
-      "fish"
-    ];
+    # Shared CLI tools (including fish) come from nixpkgs in nix/home/common/cli.nix.
+    brews = [ ];
 
     casks = [
       # Scrolling tiling WM (niri layout). Driven by Hammerspoon through

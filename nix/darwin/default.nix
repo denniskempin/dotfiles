@@ -26,12 +26,10 @@ in
   time.timeZone = "America/Los_Angeles";
 
   # nix-darwin only manages users listed in users.knownUsers, and the admin
-  # user should not be one. Only `home` is read here, by home-manager. The
-  # login shell is Homebrew fish, set once by hand on a new Mac:
-  #   chsh -s /opt/homebrew/bin/fish
-  # programs.fish stays off so nix-darwin does not install a second fish.
+  # user should not be one. Only `home` is read here, by home-manager.
+  # The macOS login shell stays /bin/zsh, whose ~/.zshrc execs Nix fish for
+  # interactive sessions (matching ~/.bashrc on Linux).
   users.users.${user}.home = "/Users/${user}";
-  environment.shells = [ "/opt/homebrew/bin/fish" ];
 
   # Written to /etc/pam.d/sudo_local, which survives macOS updates.
   security.pam.services.sudo_local.touchIdAuth = true;

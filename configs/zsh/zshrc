@@ -1,0 +1,56 @@
+# macOS login shell (/bin/zsh) shim: sets Nix/Homebrew PATH precedence and
+# execs Nix-installed fish for interactive sessions (matching bash/bashrc).
+_user_name="${USER:-$(id -un)}"
+
+_path_remove() {
+  local target="$1"
+  local new_path=""
+  local entry
+  local -a entries
+  entries=("${(@s/:/)PATH}")
+  for entry in "${entries[@]}"; do
+    [[ -n "$entry" && "$entry" != "$target" ]] && new_path="${new_path:+$new_path:}$entry"
+  done
+  export PATH="$new_path"
+}
+
+if [[ -z "${IN_NIX_SHELL:-}" && "${PATH}" != /nix/store/* ]]; then
+  for _dir in \
+    /usr/local/Homebrew/bin \
+    /opt/homebrew/sbin \
+    /opt/homebrew/bin \
+    /nix/var/nix/profiles/default/bin \
+    /run/current-system/sw/bin \
+    "/etc/profiles/per-user/${_user_name}/bin" \
+    "$HOME/.nix-profile/bin"
+  do
+    if [[ -d "$_dir" ]]; then
+      _path_remove "$_dir"
+      export PATH="$_dir${PATH:+:$PATH}"
+    fi
+  done
+fi
+
+# Demote mutable user-writable directories to the end so they cannot shadow
+# Nix, Homebrew, or system tools.
+for _dir in \
+  "$HOME/go/bin" \
+  "$HOME/.cargo/bin" \
+  "$HOME/.local/bin"
+do
+  if [[ -d "$_dir" ]]; then
+    _path_remove "$_dir"
+    export PATH="${PATH:+$PATH:}$_dir"
+  fi
+done
+unset _dir _user_name
+unfunction _path_remove
+
+WHICH_FISH="$(command -v fish 2>/dev/null || true)"
+if [[ -o interactive && -z "${ZSH_EXECUTION_STRING:-}" && -z "${IN_NIX_SHELL:-}" && -t 0 && -t 1 && -n "${WHICH_FISH}" && -x "${WHICH_FISH}" && ! "${SHELL}" -ef "${WHICH_FISH}" ]]; then
+  if [[ -o login ]]; then
+    exec env SHELL="${WHICH_FISH}" "${WHICH_FISH}" -l
+  else
+    exec env SHELL="${WHICH_FISH}" "${WHICH_FISH}" -i
+  fi
+fi

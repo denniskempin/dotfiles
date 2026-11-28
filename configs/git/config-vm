@@ -1,6 +1,7 @@
 [user]
 	email = dennis.kempin@gmail.com
 	name = Dennis Kempin
+	signingkey = key::ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPKRjgbVIh/BJo6ckS/0k6v9NU7N4AKOxaStypFkuHpK
 
 [core]
 	pager = delta
@@ -17,14 +18,12 @@
 [diff]
 	colorMoved = default
 
-[credential "https://github.com"]
-	helper =
-	helper = !PATH="$HOME/.nix-profile/bin:/.sprite/bin:$PATH" gh auth git-credential
+[gpg]
+	format = ssh
 
-[credential "https://gist.github.com"]
-	helper =
-	helper = !PATH="$HOME/.nix-profile/bin:/.sprite/bin:$PATH" gh auth git-credential
+[commit]
+	gpgsign = true
 
-# Per-VM signing or credential overrides written by scripts/vm-seed.sh.
+# Optional per-VM overrides (e.g. disabling commit.gpgsign).
 [include]
 	path = ~/.config/git/config.local

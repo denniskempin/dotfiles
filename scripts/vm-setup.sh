@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Single-command setup for isolated dev VMs: create/start -> seed -> bootstrap -> verify.
+# Single-command setup for isolated dev VMs: create/start -> bootstrap -> verify.
 #
 # Usage:
 #   ./scripts/vm-setup.sh <local|dev-local|remote|dev-remote> [--recreate]
@@ -21,9 +21,8 @@ Usage: scripts/vm-setup.sh <local|dev-local|remote|dev-remote> [--recreate]
 
 Runs the full setup pipeline end-to-end:
   1. Ensure VM exists and is running (--recreate destroys and recreates it first)
-  2. Run scripts/vm-seed.sh (prompts 1Password Touch ID once upfront)
-  3. Run vm/bootstrap.sh inside the VM (Nix + Home Manager + rustup)
-  4. Run scripts/vm-verify.sh (plus initial checkpoint on newly created Sprites)
+  2. Run vm/bootstrap.sh inside the VM (Nix + Home Manager + rustup)
+  3. Run scripts/vm-verify.sh (plus initial checkpoint on newly created Sprites)
 EOF
 }
 
@@ -112,17 +111,14 @@ else
   fi
 fi
 
-echo "==> Step 1/3: Seeding secrets into ${vm_name}..."
-"${script_dir}/vm-seed.sh" "${target}"
-
-echo "==> Step 2/3: Bootstrapping ${vm_name} via vm/bootstrap.sh..."
+echo "==> Step 1/2: Bootstrapping ${vm_name} via vm/bootstrap.sh..."
 if [ "${target}" = "dev-local" ]; then
   TERM=dumb NO_COLOR=1 orb -m "${vm_name}" bash -s < "${repo_root}/vm/bootstrap.sh"
 else
   TERM=dumb NO_COLOR=1 sprite exec -s "${vm_name}" -- bash -s < "${repo_root}/vm/bootstrap.sh"
 fi
 
-echo "==> Step 3/3: Verifying ${vm_name}..."
+echo "==> Step 2/2: Verifying ${vm_name}..."
 "${script_dir}/vm-verify.sh" "${target}"
 
 if [ "${target}" = "dev-remote" ] && [ "${created_vm}" = "true" ]; then

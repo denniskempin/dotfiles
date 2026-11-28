@@ -25,13 +25,20 @@ if [ "${#missing_pkgs[@]}" -gt 0 ] && command -v apt-get >/dev/null 2>&1; then
   sudo apt-get install -y --no-install-recommends ca-certificates "${missing_pkgs[@]}"
 fi
 
-# Authorize the host 1Password SSH key for non-forwarding Remote-SSH / Zed access.
+# Authorize the host 1Password SSH key for Remote-SSH / Zed / forwarded SSH agent access.
 mkdir -p "${HOME}/.ssh"
 chmod 700 "${HOME}/.ssh"
 touch "${HOME}/.ssh/authorized_keys"
 chmod 600 "${HOME}/.ssh/authorized_keys"
 if ! grep -qxF "${HOST_PUBKEY}" "${HOME}/.ssh/authorized_keys"; then
   printf '%s\n' "${HOST_PUBKEY}" >> "${HOME}/.ssh/authorized_keys"
+fi
+
+# Remove legacy on-disk VM credentials if present (auth/signing now uses forwarded SSH_AUTH_SOCK).
+rm -f "${HOME}/.ssh/id_ed25519_signing" "${HOME}/.ssh/id_ed25519_signing.pub" "${HOME}/.config/gh/hosts.yml"
+rm -rf "${HOME}/.config/dev-vm"
+if [ -f "${HOME}/.config/git/config.local" ] && grep -qF "id_ed25519_signing" "${HOME}/.config/git/config.local"; then
+  rm -f "${HOME}/.config/git/config.local"
 fi
 
 # Always keep ~/dotfiles pointed at read-only HTTPS inside dev VMs.
@@ -95,6 +102,15 @@ nix --extra-experimental-features 'nix-command flakes' \
 rm -f "${HOME}/.gitconfig"
 
 export PATH="${HOME}/.nix-profile/bin:${PATH}"
+
+# Prepare unprivileged `sshd -i` over `sprite exec` (user host key + pubkey-unlocked account).
+if [ -d /.sprite ]; then
+  if [ ! -f "${HOME}/.ssh/host_ed25519_key" ]; then
+    ssh-keygen -q -t ed25519 -N "" -f "${HOME}/.ssh/host_ed25519_key"
+    chmod 600 "${HOME}/.ssh/host_ed25519_key"
+  fi
+  sudo usermod -p '*' "${USER}"
+fi
 
 if command -v rustup >/dev/null 2>&1; then
   if ! rustup show active-toolchain >/dev/null 2>&1; then

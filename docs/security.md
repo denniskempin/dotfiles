@@ -27,19 +27,19 @@ flowchart LR
     subgraph Source["Single Source of Truth: ~/dotfiles"]
         Flake["flake.nix (darwin + dev-vm-aarch64 / dev-vm-x86_64)"]
         Boot["vm/bootstrap.sh + nix/home/dev-vm.nix"]
-        Seed["scripts/vm-seed.sh (op read -> Dev VM)"]
+        Verify["scripts/vm-setup.sh + scripts/vm-verify.sh"]
     end
 
     subgraph Local["Local Persistent VM: OrbStack (--isolated)"]
-        Orb["Ubuntu 24.04 aarch64 (dev-local)<br/>Dynamic RAM reclaim · Containers<br/>NO /mnt/mac · NO ForwardAgent · NO host.orb.internal"]
+        Orb["Ubuntu 24.04 aarch64 (dev-local)<br/>Dynamic RAM reclaim · Containers<br/>NO /mnt/mac · NO host.orb.internal · Zero secrets on disk"]
     end
 
     subgraph Remote["Remote Workstation & Burners: Fly.io Sprites"]
-        Sprite["Firecracker microVMs (x86_64 · ext4 NVMe)<br/>dev-remote (persistent + CoW checkpoints)<br/>sandbox-* (ephemeral AI agent / untrusted repo burners)"]
+        Sprite["Firecracker microVMs (x86_64 · ext4 NVMe)<br/>dev-remote (persistent + CoW checkpoints)<br/>sandbox-* (ephemeral burners · ForwardAgent no)"]
     end
 
-    Host -->|"Remote-SSH / Zed SSH (ForwardAgent no)"| Orb
-    Host -->|"sprite console / sprite proxy (ForwardAgent no)"| Sprite
+    Host -->|"Remote-SSH / Zed SSH (ForwardAgent yes + Touch ID)"| Orb
+    Host -->|"sprite exec sshd -i (ForwardAgent yes + Touch ID)"| Sprite
     Source -->|"HTTPS read-only clone + single-user Nix"| Orb
     Source -->|"HTTPS read-only clone + single-user Nix"| Sprite
     Orb <-->|"Git / jj push-pull ONLY (no live FS sync)"| Sprite
@@ -70,12 +70,14 @@ Workloads are separated by trust and permanence:
 ## 3. Credential, Identity & Browser Isolation
 
 * **No Plaintext Keys on Disk:** SSH private keys live inside 1Password rather than `~/.ssh/id_*`. Host SSH operations use 1Password's SSH agent, constrained by an explicit `~/.config/1Password/ssh/agent.toml` allowlist and **per-request Touch ID** confirmation.
-* **Zero SSH Agent Forwarding:** `ForwardAgent no` is enforced globally and on all VM SSH configs. A compromised VM cannot use the host's SSH agent to sign commits or authenticate elsewhere.
-* **Vault & Token Compartmentalization:**
-  * Personal and financial credentials stay in the primary 1Password vault, never exposed to VMs.
-  * Non-critical dev secrets live in a dedicated `Dev VM` vault, accessed via a read-only Service Account (`"Dev VM 1Password Service Account"`).
-  * Both `dev-local` and `dev-remote` are seeded via `scripts/vm-seed.sh` with a single repo-scoped fine-grained GitHub PAT (`"Dev VM GitHub Personal Access Token"` in `Dev VM`, explicitly excluding `~/dotfiles`) and a dedicated Ed25519 commit-signing key (`"Dev VM Git Signing Key"` in `Dev VM`, registered on GitHub strictly as a **Signing Key**, never an Authentication Key).
-  * Cloud/cluster credentials (`kubeconfig`, `gh`, `npm`, `cargo`, `aws`, `gcloud`) are kept off the macOS host and placed only inside the specific VM that requires them (preferring short-lived OIDC/exec auth).
+* **Selective, Touch-ID-Gated SSH Agent Forwarding (`ForwardAgent yes` on Trusted Dev VMs Only):**
+  * `ForwardAgent no` remains the global default (`Host *`) and applies to all untrusted hosts and ephemeral `sandbox-*` burner Sprites.
+  * `dev-local` and `dev-remote` receive the forwarded 1Password `SSH_AUTH_SOCK` (`ForwardAgent yes` in `configs/ssh/config`, stabilized across `tmux` reconnects via `~/.ssh/rc` -> `~/.ssh/ssh_auth_sock`).
+  * Both Git SSH authentication and commit signing (`commit.gpgsign = true` with `key::ssh-ed25519 ...` via OpenSSH `ssh-keygen`) use the forwarded agent directly. No PATs, signing private keys, or 1Password Service Account tokens are written to VM disk—so commodity supply-chain malware cannot silently exfiltrate credentials, and any unexpected agent request triggers a macOS Touch ID prompt.
+  * `dev remote` attaches via `ssh -t dev-remote` (running unprivileged `~/.nix-profile/bin/sshd -i` over `sprite exec --no-port-forward` — no daemon, `sudo`, or listening port) rather than `sprite console` so `SSH_AUTH_SOCK` forwarding works inside `tmux`.
+* **Vault & Credential Compartmentalization:**
+  * Personal and financial credentials stay in the `Personal` 1Password vault, never exposed to VMs.
+  * Cloud/cluster credentials (`kubeconfig`, `npm`, `cargo`, `aws`, `gcloud`) are kept off the macOS host and placed only inside the specific VM that requires them (preferring short-lived OIDC/exec auth).
 * **Browser & TCC Compartmenting:**
   * **Safari** is reserved exclusively for high-trust personal sessions (banking, email, iCloud, 1Password, personal Google).
   * **Chrome** (clean profile, minimal extensions) is used for dev previews and documentation.

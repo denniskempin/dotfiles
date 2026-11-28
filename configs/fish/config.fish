@@ -86,10 +86,6 @@ alias gat="git_amend_to"
 
 direnv hook fish | source
 
-if test -r ~/.config/dev-vm/env.fish
-    source ~/.config/dev-vm/env.fish
-end
-
 function dev --description "Manage or attach to local (OrbStack) or remote (Fly.io Sprite) dev VM"
     set -l action attach
     set -l target local
@@ -135,13 +131,9 @@ function dev --description "Manage or attach to local (OrbStack) or remote (Fly.
 
     switch "$target"
         case local dev-local
-            ssh -t dev-local '~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
+            ssh -t dev-local 'if [ -S "${SSH_AUTH_SOCK:-}" ]; then ln -sf "${SSH_AUTH_SOCK}" ~/.ssh/ssh_auth_sock; fi; ~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
         case remote dev-remote
-            if command -v sprite &>/dev/null
-                sprite exec --tty -s dev-remote -- bash -c '~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
-            else
-                ssh -t dev-remote '~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
-            end
+            ssh -t dev-remote 'if [ -S "${SSH_AUTH_SOCK:-}" ]; then ln -sf "${SSH_AUTH_SOCK}" ~/.ssh/ssh_auth_sock; fi; ~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
         case '*'
             echo "Usage: dev [local|remote] | dev setup <local|remote> [--recreate] | dev verify <local|remote>" >&2
             return 1

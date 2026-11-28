@@ -24,19 +24,19 @@ flowchart LR
     subgraph Source["Single Source of Truth: ~/dotfiles"]
         Flake["flake.nix (dev-vm-aarch64 / dev-vm-x86_64)"]
         Boot["vm/bootstrap.sh + nix/home/dev-vm.nix"]
-        Seed["scripts/vm-seed.sh (op read -> Dev VM vault)"]
+        Verify["scripts/vm-setup.sh + scripts/vm-verify.sh"]
     end
 
     subgraph Local["Local Persistent VM: OrbStack (--isolated)"]
-        Orb["Ubuntu 24.04 aarch64 (dev-local)<br/>Dynamic RAM reclaim · Docker/Podman<br/>NO /mnt/mac · NO ForwardAgent · NO host.orb.internal"]
+        Orb["Ubuntu 24.04 aarch64 (dev-local)<br/>Dynamic RAM reclaim · Docker/Podman<br/>NO /mnt/mac · NO host.orb.internal · Zero secrets on disk"]
     end
 
     subgraph Remote["Remote Workstation & Burners: Fly.io Sprites"]
-        Sprite["Firecracker microVMs (x86_64 · ext4 NVMe)<br/>dev-remote (persistent + checkpoints)<br/>sandbox-* (ephemeral AI agent / untrusted repo burners)"]
+        Sprite["Firecracker microVMs (x86_64 · ext4 NVMe)<br/>dev-remote (persistent + checkpoints)<br/>sandbox-* (ephemeral burners · ForwardAgent no)"]
     end
 
-    Host -->|"Remote-SSH / Zed SSH (ForwardAgent no)"| Orb
-    Host -->|"sprite console / sprite proxy (ForwardAgent no)"| Sprite
+    Host -->|"Remote-SSH / Zed SSH (ForwardAgent yes + Touch ID)"| Orb
+    Host -->|"sprite exec sshd -i (ForwardAgent yes + Touch ID)"| Sprite
     Source -->|"HTTPS read-only clone + single-user Nix"| Orb
     Source -->|"HTTPS read-only clone + single-user Nix"| Sprite
     Orb <-->|"Git / jj push-pull ONLY (no live FS sync)"| Sprite
@@ -107,13 +107,12 @@ flowchart LR
 ### Layer 2: Credentials, SSH Keys, Tokens & Browser/TCC Isolation
 - [x] **Eliminate plaintext SSH private keys on host:**
   - Verified `~/.ssh/id_rsa*` are absent and imported key is stored in 1Password (`Personal` + `Dev` vaults); deleted `~/.ssh/authorized_keys` from disk.
-- [x] **Remove SSH agent forwarding & stale includes in `~/.ssh/config`:**
-  - Replaced `~/.ssh/config` via `configs/ssh/config` (`nix/home/links.nix`): removed `ForwardAgent yes` (`Host sres.devpod`), removed `Include "gitpod/config"` and `Include ~/.orbstack/ssh/config`, and enforced `ForwardAgent no` across `Host *` and all hosts.
+- [x] **Enforce `ForwardAgent no` globally with selective Touch-ID-gated forwarding for dev VMs:**
+  - `configs/ssh/config` (`nix/home/links.nix`) removes legacy `ForwardAgent yes` (`Host sres.devpod`), removes `Include "gitpod/config"` and `Include ~/.orbstack/ssh/config`, enforces `ForwardAgent no` on `Host *` and LAN hosts, and enables `ForwardAgent yes` strictly on `Host dev-local` and `Host dev-remote` (backed by 1Password per-request Touch ID so VMs hold zero static credentials on disk).
 - [x] **Harden 1Password SSH Agent:**
-  - Created `configs/1password/agent.toml` (linked to `~/.config/1Password/ssh/agent.toml` via Home Manager) listing `Personal` and `Dev VM` vaults; `Personal SSH Key (ED25519)` is active via `agent.sock` and per-request Touch ID is enabled. *(Note: if the `Dev VM` key should also be served on host SSH, ensure its 1Password item category is **SSH Key** and toggle **Use the SSH Agent** off/on once; 1Password CLI desktop integration can stay off until needed for `vm-seed.sh`.)*
-- [ ] **Create a `Dev VM` 1Password Vault & Service Account:**
-  - [x] Created the separate `Dev VM` vault in 1Password (kept personal/financial credentials strictly in `Personal`).
-  - [ ] Create a **read-only 1Password Service Account** scoped strictly to `Dev VM` for `op run` inside VMs (needed for Phase 4/5 `scripts/vm-seed.sh`).
+  - Created `configs/1password/agent.toml` (linked to `~/.config/1Password/ssh/agent.toml` via Home Manager) listing `Personal` and `Dev VM` vaults; `Personal SSH Key (ED25519)` is active via `agent.sock` and per-request Touch ID is enabled.
+- [x] **Separate `Dev VM` 1Password Vault (no persistent VM tokens):**
+  - Created the separate `Dev VM` vault in 1Password (kept personal/financial credentials strictly in `Personal`). Persistent GitHub PATs, on-disk signing keys, and 1Password Service Account tokens were retired in favor of Touch-ID-gated `SSH_AUTH_SOCK` forwarding (`ForwardAgent yes` on `dev-local` / `dev-remote` only).
 - [x] **Eliminate static cloud & package tokens from host:**
   - Deleted `~/.kube` and logged out `gh` CLI on host; verified `~/.aws`, `~/.config/gcloud`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials*`, `~/.netrc`, and `~/.git-credentials` are absent on host.
 - [x] **Browser & TCC compartmenting:**
@@ -174,20 +173,19 @@ flowchart LR
 #### A. Shared `~/dotfiles` VM Configuration
 - [x] **Create `nix/home/dev-vm.nix`:**
   - Imports `./cli.nix`, `./linux.nix`, `./links-cli.nix`.
-  - Moved Rust and dev packages (`rustup`, `cargo-deny`, `cargo-nextest`, `cargo-vet`, `kache`, `sccache`, `trunk`) out of host `nix/home/default.nix` into `dev-vm.nix`, plus `_1password-cli`, `docker-client`, `mosh`, `nodejs_22`, `openssh`, `python3`, and `tmux`.
-  - Linked Linux-safe `configs/git/config-vm` -> `~/.config/git/config` inside VMs (sharing `delta`/`merge`/`diff` settings, without macOS `op-ssh-sign`, and including `~/.config/git/config.local`).
-  - Configured `~/.config/tmux/tmux.conf` (OSC 52 clipboard + `fish` default shell) and `~/.npmrc` (`ignore-scripts=true`).
+  - Moved Rust and dev packages (`rustup`, `cargo-deny`, `cargo-nextest`, `cargo-vet`, `kache`, `sccache`, `trunk`) out of host `nix/home/default.nix` into `dev-vm.nix`, plus `docker-client`, `mosh`, `nodejs_22`, `openssh`, `python3`, and `tmux`.
+  - Linked Linux-safe `configs/git/config-vm` -> `~/.config/git/config` inside VMs (using `key::ssh-ed25519 ...`, `gpg.format = ssh`, `commit.gpgsign = true` over forwarded `SSH_AUTH_SOCK` via OpenSSH `ssh-keygen`, without macOS `op-ssh-sign`).
+  - Configured `~/.ssh/rc` + `~/.config/tmux/tmux.conf` (stable `~/.ssh/ssh_auth_sock` across reconnects, OSC 52 clipboard, `fish` default shell) and `~/.npmrc` (`ignore-scripts=true`).
 - [x] **Add dual-architecture VM targets in `flake.nix`:**
   - Added `mkDevVm` (`dev-vm-aarch64` for OrbStack and `dev-vm-x86_64` for Fly.io Sprites) using `--impure` `$USER`/`$HOME` resolution.
 - [x] **Create `vm/bootstrap.sh` (one idempotent provisioner for both VMs):**
-  - Installs base apt packages (`curl`, `git`, `xz-utils`), clones `~/dotfiles` over **read-only HTTPS**, installs single-user Nix (`--no-daemon`) trusting only `cache.nixos.org`, applies `dev-vm-${arch}`, and installs the `stable` Rust toolchain.
-- [x] **Create `scripts/vm-seed.sh <dev-local|dev-remote>` (host-side 1-command secret seeder):**
-  - Uses `op item get` / `op read` (behind Touch ID) strictly against the `Dev VM` vault.
-  - Injects the repo-scoped fine-grained GitHub PAT (`"Dev VM GitHub Personal Access Token"` in `Dev VM`, **excluding `dotfiles`**) over stdin, pulls the shared Ed25519 commit-signing key (`"Dev VM Git Signing Key"` in `Dev VM`), and optionally seeds the read-only `Dev VM` Service Account token (`"Dev VM 1Password Service Account"`).
+  - Installs base apt packages (`curl`, `git`, `xz-utils`), clones `~/dotfiles` over **read-only HTTPS**, purges any legacy on-disk VM credentials, installs single-user Nix (`--no-daemon`) trusting only `cache.nixos.org`, applies `dev-vm-${arch}`, and installs the `stable` Rust toolchain.
+- [x] **Retire `scripts/vm-seed.sh` in favor of Touch-ID-gated `SSH_AUTH_SOCK` forwarding:**
+  - Removed persistent PAT, Service Account token, and on-disk signing key seeding so commodity supply-chain compromises inside a VM have zero static secrets to exfiltrate.
 - [x] **Add unified VM lifecycle scripts & `dev` Fish wrapper:**
-  - `scripts/vm-setup.sh <dev-local|dev-remote> [--recreate]` (`dev setup [local|remote]`): single-command create/start -> seed -> bootstrap -> verify pipeline (plus baseline checkpoint on newly created Sprites).
-  - `scripts/vm-verify.sh <dev-local|dev-remote>` (`dev verify [local|remote]`): checks login bash, Nix toolchain, isolation, SSH keys, PAT scope (`403` on `~/dotfiles`), Git commit signing, and Service Account env.
-  - `dev [local|remote]` attaches to `dev-local` (`ssh -t dev-local` `tmux`) or `dev-remote` (`sprite exec --tty` / `ssh dev-remote`).
+  - `scripts/vm-setup.sh <dev-local|dev-remote> [--recreate]` (`dev setup [local|remote]`): single-command create/start -> bootstrap -> verify pipeline (plus baseline checkpoint on newly created Sprites).
+  - `scripts/vm-verify.sh <dev-local|dev-remote> [--sign]` (`dev verify [local|remote]`): checks login bash, Nix toolchain, isolation, zero persistent secrets on disk, Git SSH signing config, and forwarded `SSH_AUTH_SOCK` (`--sign` tests live Touch-ID-gated commit signing).
+  - `dev [local|remote]` attaches to `dev-local` (`ssh -t dev-local`) or `dev-remote` (`ssh -t dev-remote` running unprivileged `~/.nix-profile/bin/sshd -i` over `sprite exec --no-port-forward`) `tmux` while refreshing `~/.ssh/ssh_auth_sock`.
 
 #### B. Local Persistent VM — OrbStack (`--isolated`)
 - [x] **Swap `docker-desktop` for `orbstack` in `nix/darwin/homebrew.nix`** (`orbstack` installed via Homebrew and declared in `homebrew.nix` with Sparkle auto-update disabled in `nix/home/darwin.nix`; run `sudo darwin-rebuild switch --flake ~/dotfiles` to activate defaults).
@@ -199,9 +197,9 @@ flowchart LR
   - **Rule:** Never create a non-isolated OrbStack machine (`--isolated` on every VM).
 - [x] **Bootstrap `dev-local` (`vm/bootstrap.sh`):**
   - Bootstrapped `dev-local` cleanly with single-user Nix, `dev-vm-aarch64`, `openssh-server`, and `rustc 1.100.1`.
-  - [x] Seeded `dev-local` with scoped GitHub PAT, `Dev VM` Service Account token, and `"Dev VM Git Signing Key"` from `Dev VM` (`./scripts/vm-seed.sh dev-local`).
-- [x] **Configure explicit non-forwarding SSH entry in `~/.ssh/config`:**
-  *(Added `Host dev-local` -> `dev-local.orb.local` and `Host dev-remote` -> `sprite proxy` with `ForwardAgent no` in `configs/ssh/config`.)*
+  - [x] Switched `dev-local` from seeded on-disk secrets to forwarded Touch-ID-gated `SSH_AUTH_SOCK` (`ForwardAgent yes`).
+- [x] **Configure selective SSH entry in `~/.ssh/config`:**
+  *(Added `Host dev-local` -> `dev-local.orb.local` and `Host dev-remote` -> `sprite exec --no-port-forward` + unprivileged `sshd -i` with `ForwardAgent yes` in `configs/ssh/config`, keeping `ForwardAgent no` on `Host *`.)*
   *(Use `dev-local` in VS Code `Remote-SSH` or Zed's SSH remote dialog—VS Code's `remote.SSH.defaultExtensions` installs extensions automatically inside `dev-local`, and Zed downloads its remote server inside `dev-local`.)*
 - [ ] **Evacuate host dev state into `dev-local`:**
   - **CAUTION:** `~/workspace` currently holds personal/non-code directories (**`Wedding Photos`**, **`archive`**, **`pkm`**) and hardware **`keyboards`** KiCad libraries used by host KiCad. Move `Wedding Photos`, `archive`, `pkm`, and KiCad libraries out to `~/Pictures` / `~/Documents` first—**never blindly `rm -rf ~/workspace`!**
@@ -221,21 +219,17 @@ flowchart LR
     ```bash
     sprite exec -s dev-remote -- bash -s < ~/dotfiles/vm/bootstrap.sh
     ```
-  - Seeded scoped GitHub PAT, Service Account token, and signing key:
-    ```bash
-    ./scripts/vm-seed.sh dev-remote
-    ```
-    *(Uses `"Dev VM GitHub Personal Access Token"` in `Dev VM` scoped to active project repos and excluding `dotfiles`, plus `"Dev VM Git Signing Key"` from `Dev VM`.)*
+  - Uses forwarded Touch-ID-gated `SSH_AUTH_SOCK` over `ssh dev-remote` (unprivileged `~/.nix-profile/bin/sshd -i` via `sprite exec --no-port-forward`, with zero persistent secrets on disk and no background `sshd` daemon).
 - [x] **Take an immediate golden checkpoint:**
   ```bash
   sprite checkpoint create -s dev-remote
   ```
-  - Checkpoint `v3` (`Post-bootstrap dev-vm-x86_64 baseline`) created; restoring a clean baseline takes <1 second via `sprite restore v3`.
+  - Checkpoint `v3` (`Post-bootstrap dev-vm-x86_64 baseline`) created; restoring a clean baseline takes <1 second via `sprite restore v3` (refresh checkpoint after applying the agent-forwarding update).
 - [ ] **Connect editors & terminals identically to `dev-local`:**
-  - **Terminal:** `sprite console -s dev-remote` (supports detachable sessions with `Ctrl+\` + `sprite sessions attach`, or run `tmux` inside).
-  - **VS Code & Zed:** Tunnel an internal `sshd` (listening only on loopback inside the Sprite) via `sprite proxy` in `~/.ssh/config` (`ForwardAgent no`) so **both** VS Code (`Remote-SSH`, auto-installing `remote.SSH.defaultExtensions`) and **Zed** (native SSH remote development) connect identically to `dev-local` and `dev-remote`. Optionally install `Flyio.sprites-for-vscode` in VS Code as well.
+  - **Terminal:** `dev remote` (`ssh -t dev-remote` via `sprite exec --no-port-forward` + unprivileged `sshd -i`) attaches to `tmux` with `ForwardAgent yes` and `~/.ssh/ssh_auth_sock` kept up to date (`sprite console` / `sprite exec` remain available for non-agent admin access).
+  - **VS Code & Zed:** Tunnel unprivileged `~/.nix-profile/bin/sshd -i` via `sprite exec --no-port-forward` in `~/.ssh/config` (`ForwardAgent yes`) so **both** VS Code (`Remote-SSH`, auto-installing `remote.SSH.defaultExtensions`) and **Zed** (native SSH remote development) connect identically to `dev-local` and `dev-remote`. Optionally install `Flyio.sprites-for-vscode` in VS Code as well.
 - [ ] **Use ephemeral burner Sprites for high-risk tasks:**
-  - Whenever auditing an unfamiliar repo, running `npx` CLIs, or letting `claude` / `opencode` run autonomously with wide tool approval:
+  - Whenever auditing an unfamiliar repo, running `npx` CLIs, or letting `claude` / `opencode` run autonomously with wide tool approval (`ForwardAgent no` on burners):
     ```bash
     sprite create sandbox-task1
     # work / run agent / push branch
@@ -273,17 +267,17 @@ Execute in this sequence to get the biggest risk reduction immediately without d
 2. **Phase 2 — Credential & Secret Lockdown (~30–45 min)**
    - Import and delete `~/.ssh/id_rsa` and `~/.ssh/id_rsa_devc`; delete `~/.ssh/authorized_keys`.
    - Remove `ForwardAgent yes` and `gitpod`/`orbstack` auto-includes from `~/.ssh/config`.
-   - Configure `~/.config/1Password/ssh/agent.toml` + per-request Touch ID; create `Dev-Sandboxed` vault + read-only Service Account; audit Safari vs. Chrome separation and TCC Full Disk Access.
+   - Configure `~/.config/1Password/ssh/agent.toml` + per-request Touch ID; enforce `ForwardAgent no` on `Host *` with selective `ForwardAgent yes` on `dev-local` / `dev-remote`; audit Safari vs. Chrome separation and TCC Full Disk Access.
 3. **Phase 3 — Host App Hardening & Editor Cleanup (~30 min)**
    - Delete the 7 unused Obsidian plugin dirs and retire `obsidian-git`.
    - Remove Raycast's `1password by khasbilegt`, `cursor-agents`, and other unused/high-privilege Raycast extensions.
    - Remove Cursor completely (`homebrew.nix`, `nix/home/links.nix`, `configs/cursor/`, `~/.cursor`, `~/Library/Application Support/Cursor`, `~/.local/bin/cursor*`).
    - Add `"zed"` to `nix/darwin/homebrew.nix` + `configs/zed/settings.json` (`"auto_update": false`), and harden `configs/vscode/settings.json` with `remote.SSH.defaultExtensions`.
 4. **Phase 4 — Build Shared VM Flake & Bootstrap Scripts (~1 hour)**
-   - Add `nix/home/dev-vm.nix`, Linux `git/config`, `dev-vm-aarch64` + `dev-vm-x86_64` in `flake.nix`, `vm/bootstrap.sh`, `scripts/vm-seed.sh`, and `dev` Fish wrapper.
+   - Add `nix/home/dev-vm.nix`, Linux `git/config`, `dev-vm-aarch64` + `dev-vm-x86_64` in `flake.nix`, `vm/bootstrap.sh`, `scripts/vm-setup.sh`, `scripts/vm-verify.sh`, and `dev` Fish wrapper.
 5. **Phase 5 — Stand Up OrbStack (`--isolated`) + Fly.io Sprites & Evacuate Host (~1–2 hours)**
-   - Replace `docker-desktop` with `orbstack`; create, bootstrap, seed, and verify `dev-local`.
-   - Install `sprite` CLI; create, bootstrap, seed, and checkpoint `dev-remote` (plus `sprite proxy` SSH config for VS Code & Zed).
+   - Replace `docker-desktop` with `orbstack`; create, bootstrap, and verify `dev-local` (`./scripts/vm-setup.sh dev-local`).
+   - Install `sprite` CLI; create, bootstrap, verify, and checkpoint `dev-remote` (`./scripts/vm-setup.sh dev-remote`, plus `sshd -i` SSH config for VS Code & Zed).
    - Re-clone `~/workspace` repos into VMs; move `~/.kube/config` into the target VM; wipe host `~/workspace`, `~/.cargo`, `~/go`, `~/.npm`, `~/.codeium`, unmanaged `~/.local/bin`, and `ninja.kunobi.kache.plist`.
 6. **Phase 6 — Outbound Firewall & Ongoing Cadence (~30 min + ongoing)**
    - Install and configure `LuLu` + `BlockBlock` via `nix/darwin/homebrew.nix`.
@@ -304,7 +298,7 @@ Run these checks after completing the rollout to confirm every boundary holds:
   ```
 - [x] **SSH & Credential Hygiene:**
   ```bash
-  # Verified: no id_rsa* or authorized_keys in ~/.ssh; ForwardAgent no enforced; ~/.kube, ~/.npmrc, ~/.pypirc, ~/.cargo absent on host
+  # Verified: no id_rsa* or authorized_keys in ~/.ssh; ForwardAgent no on Host * (yes only on dev-local/dev-remote); ~/.kube, ~/.npmrc, ~/.pypirc, ~/.cargo absent on host
   ```
 - [x] **Homebrew & Nix Hygiene:**
   ```bash
@@ -316,11 +310,11 @@ Run these checks after completing the rollout to confirm every boundary holds:
 
 ### OrbStack (`dev-local`) Isolation Checks (Run *Inside* `dev-local`)
 - [x] **Zero host mounts:** `ls /mnt/mac` fails (`No such file or directory`).
-- [x] **Zero SSH agent forwarding:** `env | grep SSH_AUTH_SOCK` returns nothing.
+- [x] **Zero OrbStack auto-forwarding:** `env | grep SSH_AUTH_SOCK` returns nothing in `orb -m dev-local` non-SSH sessions, while `ssh dev-local` forwards Touch-ID-gated 1Password `SSH_AUTH_SOCK` to `~/.ssh/ssh_auth_sock`.
 - [x] **Host loop blocked:** `curl -s --max-time 2 http://host.orb.internal` fails / does not resolve.
-- [x] **Package hardening & Nix parity:** `npm config get ignore-scripts` prints `true`; `which cargo rustc hx tmux op` resolves inside Nix/VM paths; `git config --get gpg.ssh.program` does **not** reference `/Applications/1Password.app`; `~/dotfiles` uses `https://`.
+- [x] **Zero persistent secrets & Nix parity:** `npm config get ignore-scripts` prints `true`; `which cargo rustc hx tmux` resolves inside Nix/VM paths; `git config --get gpg.ssh.program` is unset; `~/dotfiles` uses `https://`; no static PATs, signing keys, or service-account tokens exist on disk (`./scripts/vm-verify.sh dev-local --sign`).
 
 ### Fly.io Sprites (`dev-remote`) Checks
 - [x] **Checkpoint exists:** `sprite checkpoint list -s dev-remote` shows clean post-bootstrap baseline checkpoint `v3` (`Post-bootstrap dev-vm-x86_64 baseline`).
-- [x] **Dotfiles read-only:** `git -C ~/dotfiles remote -v` uses `https://` and cannot push backdoors to your `~/dotfiles` repo.
-- [x] **Token scope verified:** Verified on `dev-remote` that write API/push attempts against `denniskempin/dotfiles` fail with `HTTP 403` (`Resource not accessible by personal access token`).
+- [x] **Dotfiles read-only:** `git -C ~/dotfiles remote -v` uses `https://`.
+- [x] **SSH agent forwarding & zero disk secrets:** `./scripts/vm-verify.sh dev-remote --sign` passes with Touch-ID-gated commit signing and zero static tokens on disk.

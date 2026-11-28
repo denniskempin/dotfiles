@@ -1,13 +1,13 @@
 Host dev-local
   HostName dev-local.orb.local
   User denniskempin
-  ForwardAgent no
+  ForwardAgent yes
   ServerAliveInterval 15
 
 Host dev-remote
   User sprite
-  ForwardAgent no
-  ProxyCommand sh -c 'PATH="/etc/profiles/per-user/$USER/bin:$HOME/.nix-profile/bin:$PATH" exec sprite proxy --ssh -s dev-remote'
+  ForwardAgent yes
+  ProxyCommand sh -c 'PATH="/etc/profiles/per-user/$USER/bin:$HOME/.nix-profile/bin:$PATH" exec sprite exec --no-port-forward -s dev-remote -- /home/sprite/.nix-profile/bin/sshd -i -f /dev/null -h /home/sprite/.ssh/host_ed25519_key -o UsePAM=no -o PidFile=none -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o AllowAgentForwarding=yes -o "Subsystem sftp internal-sftp"'
   ServerAliveInterval 30
   ServerAliveCountMax 3
 

@@ -39,6 +39,6 @@ in
     "omniwm/settings.toml".source = link "omniwm/settings.toml";
   };
 
-  # Left as machine state in ~/.config: raycast, jj, kache, and the unlinked
+  # Left as machine state in ~/.config: raycast, jj, and the unlinked
   # git/ignore.
 }

@@ -3,4 +3,4 @@
 vault = "Personal"
 
 [[ssh-keys]]
-vault = "Dev"
+vault = "Dev VM"

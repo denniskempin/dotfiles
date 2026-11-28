@@ -4,6 +4,13 @@ Host dev-local
   ForwardAgent no
   ServerAliveInterval 15
 
+Host dev-remote
+  User sprite
+  ForwardAgent no
+  ProxyCommand sh -c 'PATH="/etc/profiles/per-user/$USER/bin:$HOME/.nix-profile/bin:$PATH" exec sprite proxy --ssh -s dev-remote'
+  ServerAliveInterval 30
+  ServerAliveCountMax 3
+
 Host 192.168.0.238
   HostName 192.168.0.238
   User dennis

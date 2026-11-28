@@ -39,6 +39,7 @@
       "linear"
       "marta"
       "obsidian"
+      "orbstack"
       "prusaslicer"
       "raspberry-pi-imager"
       "raycast"

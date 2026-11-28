@@ -27,7 +27,7 @@ flowchart LR
     subgraph Source["Single Source of Truth: ~/dotfiles"]
         Flake["flake.nix (darwin + dev-vm-aarch64 / dev-vm-x86_64)"]
         Boot["vm/bootstrap.sh + nix/home/dev-vm.nix"]
-        Seed["scripts/vm-seed.sh (op read -> Dev-Sandboxed)"]
+        Seed["scripts/vm-seed.sh (op read -> Dev VM)"]
     end
 
     subgraph Local["Local Persistent VM: OrbStack (--isolated)"]
@@ -73,8 +73,8 @@ Workloads are separated by trust and permanence:
 * **Zero SSH Agent Forwarding:** `ForwardAgent no` is enforced globally and on all VM SSH configs. A compromised VM cannot use the host's SSH agent to sign commits or authenticate elsewhere.
 * **Vault & Token Compartmentalization:**
   * Personal and financial credentials stay in the primary 1Password vault, never exposed to VMs.
-  * Non-critical dev secrets live in a dedicated `Dev-Sandboxed` vault, accessed via a read-only Service Account.
-  * Each VM (`dev-local`, `dev-remote`) is seeded via `scripts/vm-seed.sh` with its own distinct, repo-scoped fine-grained GitHub PAT (explicitly excluding `~/dotfiles`) or VM-local deploy key.
+  * Non-critical dev secrets live in a dedicated `Dev VM` vault, accessed via a read-only Service Account (`"Dev VM 1Password Service Account"`).
+  * Both `dev-local` and `dev-remote` are seeded via `scripts/vm-seed.sh` with a single repo-scoped fine-grained GitHub PAT (`"Dev VM GitHub Personal Access Token"` in `Dev VM`, explicitly excluding `~/dotfiles`) and a dedicated Ed25519 commit-signing key (`"Dev VM Git Signing Key"` in `Dev VM`, registered on GitHub strictly as a **Signing Key**, never an Authentication Key).
   * Cloud/cluster credentials (`kubeconfig`, `gh`, `npm`, `cargo`, `aws`, `gcloud`) are kept off the macOS host and placed only inside the specific VM that requires them (preferring short-lived OIDC/exec auth).
 * **Browser & TCC Compartmenting:**
   * **Safari** is reserved exclusively for high-trust personal sessions (banking, email, iCloud, 1Password, personal Google).
@@ -104,4 +104,4 @@ Workloads are separated by trust and permanence:
 
 Developer VMs are treated as disposable, reproducible environments rather than irreplaceable pets:
 * **Fast Rollback:** Before risky dependency installs or agent runs on `dev-remote`, a checkpoint is taken (`sprite checkpoint create`) for sub-second rollback (`sprite restore`).
-* **Clean Recreation:** Both `dev-local` and `dev-remote` can be destroyed and rebuilt cleanly in a few minutes using `vm/bootstrap.sh` and `scripts/vm-seed.sh`, and are refreshed on a regular quarterly cadence to clear accumulated state.
+* **Clean Recreation:** Both `dev-local` and `dev-remote` can be destroyed, rebuilt, and verified with a single command (`./scripts/vm-setup.sh <dev-local|dev-remote> --recreate`, or `./scripts/vm-verify.sh` to re-check an existing VM), and are refreshed on a regular quarterly cadence to clear accumulated state.

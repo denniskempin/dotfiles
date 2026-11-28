@@ -90,21 +90,60 @@ if test -r ~/.config/dev-vm/env.fish
     source ~/.config/dev-vm/env.fish
 end
 
-function dev --description "Attach to local (OrbStack) or remote (Fly.io Sprite) dev VM" --argument target
-    if test -z "$target"
-        set target local
+function dev --description "Manage or attach to local (OrbStack) or remote (Fly.io Sprite) dev VM"
+    set -l action attach
+    set -l target local
+    set -l extra
+    set -l arg1 ""
+
+    if test (count $argv) -ge 1
+        set arg1 "$argv[1]"
     end
+
+    switch "$arg1"
+        case setup verify
+            set action "$arg1"
+            if test (count $argv) -ge 2
+                set target "$argv[2]"
+                if test (count $argv) -ge 3
+                    set extra $argv[3..-1]
+                end
+            end
+        case local dev-local remote dev-remote ""
+            if test -n "$arg1"
+                set target "$arg1"
+            end
+            if test (count $argv) -ge 2
+                set extra $argv[2..-1]
+            end
+        case -h --help help
+            echo "Usage: dev [local|remote] | dev setup <local|remote> [--recreate] | dev verify <local|remote>"
+            return 0
+        case '*'
+            echo "Usage: dev [local|remote] | dev setup <local|remote> [--recreate] | dev verify <local|remote>" >&2
+            return 1
+    end
+
+    switch "$action"
+        case setup
+            "$dotfiles_dir/scripts/vm-setup.sh" "$target" $extra
+            return $status
+        case verify
+            "$dotfiles_dir/scripts/vm-verify.sh" "$target" $extra
+            return $status
+    end
+
     switch "$target"
         case local dev-local
             ssh -t dev-local '~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
         case remote dev-remote
             if command -v sprite &>/dev/null
-                sprite exec --tty -s dev-remote -- bash -lc '~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
+                sprite exec --tty -s dev-remote -- bash -c '~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
             else
                 ssh -t dev-remote '~/.nix-profile/bin/tmux new-session -A -s main || tmux new-session -A -s main'
             end
         case '*'
-            echo "Usage: dev [local|remote]" >&2
+            echo "Usage: dev [local|remote] | dev setup <local|remote> [--recreate] | dev verify <local|remote>" >&2
             return 1
     end
 end

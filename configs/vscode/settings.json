@@ -232,7 +232,7 @@
   "security.workspace.trust.enabled": true,
   "security.workspace.trust.startupPrompt": "always",
   "task.allowAutomaticTasks": "off",
-  "extensions.autoUpdate": false,
+  "extensions.autoUpdate": "off",
   "rust-analyzer.cargo.buildScripts.enable": false,
   "rust-analyzer.procMacro.enable": false,
   "remote.restoreForwardedPorts": false,
@@ -243,6 +243,7 @@
     "tamasfe.even-better-toml",
     "esbenp.prettier-vscode",
     "timonwong.shellcheck",
-    "yzhang.markdown-all-in-one"
+    "yzhang.markdown-all-in-one",
   ],
+  "workbench.startupEditor": "none",
 }

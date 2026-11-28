@@ -17,6 +17,7 @@ in
   # Ghostty turns Sparkle off in its own config (auto-update = off).
   targets.darwin.defaults = {
     "com.contextsformac.Contexts" = sparkleOff;
+    "dev.orbstack.OrbStack" = sparkleOff;
     "org.hammerspoon.Hammerspoon" = sparkleOff;
     "org.pqrs.Karabiner-Elements.Settings" = sparkleOff;
     "org.yanex.marta" = sparkleOff;

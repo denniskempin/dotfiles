@@ -118,4 +118,8 @@ if status is-interactive
     if string match -q -- vscode "$TERM_PROGRAM"; and command -q code
         source (code --locate-shell-integration-path fish)
     end
+
+    if test -f ~/.config/op/plugins.sh
+        source ~/.config/op/plugins.sh
+    end
 end

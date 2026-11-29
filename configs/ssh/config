@@ -5,7 +5,6 @@ Host dev-vm
   IdentityFile ~/.orbstack/ssh/id_ed25519
   IdentitiesOnly yes
   UserKnownHostsFile ~/.orbstack/ssh/known_hosts
-  ProxyCommand '/Applications/OrbStack.app/Contents/Frameworks/OrbStack Helper.app/Contents/MacOS/OrbStack Helper' ssh-proxy-fdpass 501 /Users/denniskempin
   ForwardAgent yes
   ServerAliveInterval 15
 

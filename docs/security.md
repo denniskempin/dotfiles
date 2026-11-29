@@ -4,10 +4,11 @@ The goal is to treat development environments as low trust environments to prote
 
 ## Overview
 
-I use 2 local environments (plus Antigravity's built-in cloud function for remote work):
+I use 3 machines:
 
 - A MacBook Pro, which holds my personal information and is highly trusted.
-- A local dev VM (`dev-vm`) in OrbStack, for local development, low trust.
+- A local dev VM in OrbStack, for local development, low trust.
+- A remote dev VM in a fly.io sprite, for mobile friendly development, low trust.
 
 ## MacBook - Highly Trusted
 
@@ -20,9 +21,9 @@ These highly trusted applications should auto-update to ensure prompt fixes to z
 - No auth tokens on disk
 - SSH key and auth tokens stored in 1password
 
-## dev-vm
+## dev-local VM
 
-Runs on OrbStack, home managed by [nix](../nix/home/dev-vm.nix). SSH auth forwarding gives access to
+Runs on OrbStack, home managed by [nix](../nix/home/dev-local.nix). SSH auth forwarding gives access to
 everything important but is protected on the host via 1password with Touch ID.
 
 - `--isolated` OrbStack VM to prevent host access
@@ -31,3 +32,13 @@ everything important but is protected on the host via 1password with Touch ID.
    - Lock is updated with a 2 week delay to allow possible supply chain issues to be discovered in public.
 - No local auth tokens
 - Only authentication comes through SSH auth forwarding
+
+## dev-remote VM
+
+Runs on fly.io sprites, home managed by [nix](../nix/home/dev-remote.nix). Limited github access, cannot push anything to main ever.
+
+- No SSH auth forwarding, since used via mobile devices.
+- Github access through [Sprite Connector](https://docs.fly.io/sprites/concepts/connectors)
+  - Personal Access Token limited to select repos (excluding dotfiles), no permission to create or submit PRs.
+  - All repos have RuleSets for main branch protection.
+- Otherwise identical to dev-local

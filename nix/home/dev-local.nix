@@ -1,51 +1,14 @@
-# Home configuration for the local isolated Linux dev VM (OrbStack dev-vm).
+# Home configuration for the local isolated Linux dev VM (OrbStack dev-local).
 # Uses Touch-ID-gated 1Password SSH agent forwarding and SSH commit signing.
-{
-  lib,
-  pkgs,
-  ...
-}:
-let
-  devVmSelfcheck = pkgs.writeShellScriptBin "dev-vm-selfcheck" ''
-    export PATH="$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:${
-      lib.makeBinPath (
-        with pkgs;
-        [
-          coreutils
-          gh
-          git
-          openssh
-        ]
-      )
-    }:$PATH"
-    exec ${pkgs.bash}/bin/bash ${./dev-vm/selfcheck.sh} "$@"
-  '';
-in
+{ pkgs, ... }:
 {
   imports = [
-    ./common/cli.nix
-    ./common/linux-base.nix
-    ./common/links-cli.nix
+    ./common/dev-vm-base.nix
     ./common/git-signing.nix
   ];
 
   home.packages = with pkgs; [
-    # Rust toolchain and helpers moved off the macOS host.
-    cargo-deny
-    cargo-nextest
-    cargo-vet
-    kache
-    rustup
-    sccache
-    trunk
-
-    # Dev VM utilities.
-    devVmSelfcheck
-    docker-client
-    mosh
-    nodejs_22
     openssh
-    python3
   ];
 
   # Pin GitHub's official SSH host keys so non-interactive `git clone git@github.com:...`

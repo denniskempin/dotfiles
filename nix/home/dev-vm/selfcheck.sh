@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Simple end-to-end smoke check for the isolated Linux dev VM (dev-vm).
-# Clones a test repo over SSH, pushes an empty commit to a random dev-vm/*
-# branch, creates a PR when gh is authenticated, and cleans up.
+# Simple end-to-end smoke check for isolated Linux dev VMs (dev-local and dev-remote).
+# Clones a test repo, pushes an empty commit to a random dev-vm/* branch,
+# creates a PR on dev-local when gh is authenticated (PRs are disallowed on
+# dev-remote by design), and cleans up.
 set -euo pipefail
 
 repo="${DEV_VM_SELFCHECK_REPO:-denniskempin/chip8emu}"
@@ -23,7 +24,17 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-clone_url="git@github.com:${repo}.git"
+is_remote=0
+if [ -d /.sprite ]; then
+  is_remote=1
+fi
+
+if [ "$is_remote" -eq 1 ]; then
+  clone_url="https://github.com/${repo}.git"
+else
+  clone_url="git@github.com:${repo}.git"
+fi
+
 rand_hex="$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
 branch="dev-vm/selfcheck-$(date -u +%Y%m%d%H%M%S)-${rand_hex}"
 tmpdir="$(mktemp -d)"
@@ -55,11 +66,13 @@ git -C "$repo_dir" push -u origin "$branch"
 pushed=1
 printf '[PASS] pushed %s\n' "$branch"
 
-if gh auth status >/dev/null 2>&1; then
+if [ "$is_remote" -eq 0 ] && gh auth status >/dev/null 2>&1; then
   pr_url="$(cd "$repo_dir" && gh pr create --head "$branch" --title "selfcheck: ${branch}" --body "Automated dev-vm selfcheck.")"
   printf '[PASS] created PR %s\n' "$pr_url"
+elif [ "$is_remote" -eq 1 ]; then
+  printf '[PASS] skipped PR creation on dev-remote (Git-only connector; PRs created on macOS/dev-local)\n'
 else
-  printf '[SKIP] gh pr create (gh is not authenticated on dev-vm)\n'
+  printf '[SKIP] gh pr create (gh is not authenticated on dev-local)\n'
 fi
 
 printf 'Selfcheck passed.\n'

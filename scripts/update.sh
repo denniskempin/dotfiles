@@ -285,12 +285,13 @@ cmd_apply_dev() {
   fi
 
   if [ "$rebuild_vms" -eq 1 ]; then
-    echo "==> Applying updated dev VM closure to dev-vm..."
-    dev setup --sync-local
+    echo "==> Applying updated dev VM closure to dev-local and dev-remote..."
+    dev setup local --sync-local
+    dev setup remote --sync-local
   else
     echo ""
     echo "Dev VM pins updated in flake.lock (host pins untouched)."
-    echo "Review 'git diff flake.lock', commit/push, then run 'dev setup'"
+    echo "Review 'git diff flake.lock', commit/push, then run 'dev setup local' and 'dev setup remote'"
     echo "(or re-run with --rebuild to sync locally right away)."
   fi
 }

@@ -107,10 +107,11 @@
           modules = [ ./nix/home/devcontainer.nix ];
         };
 
-      # Isolated local dev VM configuration (OrbStack with SSH agent forwarding).
-      # Pass --impure so $USER and $HOME resolve to the guest user.
-      mkDevVm =
-        system:
+      # Isolated dev VM configuration (local OrbStack with SSH agent forwarding,
+      # or remote Fly.io Sprite with Sprites Connector).
+      # Pass --impure so $USER and $HOME resolve to the guest user (e.g. denniskempin or sprite).
+      mkDevVmProfile =
+        module: system:
         let
           envUser = builtins.getEnv "USER";
           envHome = builtins.getEnv "HOME";
@@ -127,8 +128,11 @@
               "/root"
             else
               "/home/${username}";
-          modules = [ ./nix/home/dev-vm.nix ];
+          modules = [ module ];
         };
+
+      mkDevLocal = mkDevVmProfile ./nix/home/dev-local.nix;
+      mkDevRemote = mkDevVmProfile ./nix/home/dev-remote.nix;
     in
     {
       darwinConfigurations = {
@@ -144,8 +148,10 @@
         };
         "devcontainer-x86_64" = mkDevcontainer "x86_64-linux";
         "devcontainer-aarch64" = mkDevcontainer "aarch64-linux";
-        "dev-vm-x86_64" = mkDevVm "x86_64-linux";
-        "dev-vm-aarch64" = mkDevVm "aarch64-linux";
+        "dev-local-x86_64" = mkDevLocal "x86_64-linux";
+        "dev-local-aarch64" = mkDevLocal "aarch64-linux";
+        "dev-remote-x86_64" = mkDevRemote "x86_64-linux";
+        "dev-remote-aarch64" = mkDevRemote "aarch64-linux";
       };
 
       checks = nixpkgs.lib.genAttrs systems (

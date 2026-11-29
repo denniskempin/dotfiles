@@ -125,7 +125,7 @@ cliFolders = []
 entries = []
 shell = "system"
 shellExecutable = ""
-terminal = "terminal"
+terminal = "ghostty"
 
 [monitors]
 

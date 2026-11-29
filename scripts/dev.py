@@ -356,12 +356,27 @@ def cmd_setup(
                 check=True,
             )
             created = True
+        # Ensure OrbStack forwards the host 1Password SSH agent into the isolated VM.
         subprocess.run(
-            ["orb", "start", target.vm_name],
+            ["orb", "config", "set", f"machine.{target.vm_name}.forward_ssh_agent", "true"],
             env=env,
             stdin=subprocess.DEVNULL,
             check=True,
         )
+        if created:
+            subprocess.run(
+                ["orb", "restart", target.vm_name],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                check=True,
+            )
+        else:
+            subprocess.run(
+                ["orb", "start", target.vm_name],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                check=True,
+            )
     else:
         exists = sprite_exists(target.vm_name)
         if recreate and exists:

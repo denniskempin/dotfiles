@@ -89,8 +89,13 @@ main() {
   esac
   local target="${profile}-${arch}"
 
+  local hm_input="home-manager-dev"
+  if [ "${profile}" = "devcontainer" ]; then
+    hm_input="home-manager"
+  fi
+
   nix --extra-experimental-features 'nix-command flakes' \
-    run --inputs-from "${dotfiles_dir}" home-manager -- \
+    run --inputs-from "${dotfiles_dir}" "${hm_input}" -- \
     switch --impure -b backup --flake "${dotfiles_dir}#${target}" </dev/null
 
   echo "Bootstrapped ${target} cleanly."

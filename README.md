@@ -32,9 +32,9 @@ Configuration for macOS and Linux machines.
   - `scripts/dev.py` implements the macOS `dev` CLI (installed via
     `nix/home/darwin.nix`) for attaching, provisioning, and verifying VMs
     (`dev [local|remote]`, `dev setup`, `dev verify`).
-  - `scripts/upgrade-apps.sh` updates the pinned Homebrew taps in `flake.lock`,
-    relinks them with `sudo darwin-rebuild switch`, and upgrades Homebrew
-    formulae/casks and Mac App Store apps.
+  - `scripts/update.sh` checks and applies host updates (`check-host`,
+    `apply-host`) independently from dev VM updates (`check-dev`, `apply-dev`
+    with a 2-week soak delay).
 - `docs/` has the security architecture ([docs/security.md](docs/security.md))
   and the keybinding spec ([docs/keybindings.md](docs/keybindings.md)) covering
   Karabiner, Hammerspoon, OmniWM, and app shortcuts.

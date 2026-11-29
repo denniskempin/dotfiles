@@ -2,6 +2,7 @@
   description = "Dotfiles for macOS (nix-darwin) and Linux (standalone home-manager)";
 
   inputs = {
+    # Host inputs (updated promptly for macOS security fixes).
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
     nix-darwin.url = "github:nix-darwin/nix-darwin/master";
@@ -9,6 +10,12 @@
 
     home-manager.url = "github:nix-community/home-manager/master";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
+
+    # Dev VM inputs (updated independently on a 2-week soak delay).
+    nixpkgs-dev.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+    home-manager-dev.url = "github:nix-community/home-manager/master";
+    home-manager-dev.inputs.nixpkgs.follows = "nixpkgs-dev";
 
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
 
@@ -25,8 +32,10 @@
   outputs =
     inputs@{
       nixpkgs,
+      nixpkgs-dev,
       nix-darwin,
       home-manager,
+      home-manager-dev,
       nix-homebrew,
       ...
     }:
@@ -58,9 +67,11 @@
           modules ? [
             ./nix/home/linux.nix
           ],
+          pkgsInput ? nixpkgs,
+          hmInput ? home-manager,
         }:
-        home-manager.lib.homeManagerConfiguration {
-          pkgs = import nixpkgs {
+        hmInput.lib.homeManagerConfiguration {
+          pkgs = import pkgsInput {
             inherit system;
             config.allowUnfree = true;
           };
@@ -108,6 +119,8 @@
         in
         mkHome {
           inherit system username;
+          pkgsInput = nixpkgs-dev;
+          hmInput = home-manager-dev;
           homeDirectory =
             if envHome != "" then
               envHome

@@ -1,8 +1,8 @@
 # Ghostty config. Reload with Cmd+Shift+, ; opacity needs a full restart.
 # Reference: https://ghostty.org/docs/config/reference
 
-# Updates go through Homebrew (scripts/upgrade-apps.sh), not Sparkle.
-auto-update = off
+# Enable automatic background update downloads via Sparkle.
+auto-update = download
 
 font-family = MonaspiceNe NFM
 font-size = 12

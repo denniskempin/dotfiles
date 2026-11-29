@@ -1,11 +1,11 @@
 # Only keys that were actually set on this Mac on 6 Oct 2026.
 # Unset keys stay unset. 557 preference domains exist; this is the allowlist.
 let
-  # Sparkle reads these from the app's defaults domain. Checks and silent
-  # installs both stay off.
-  sparkleOff = {
-    SUEnableAutomaticChecks = false;
-    SUAutomaticallyUpdate = false;
+  # Sparkle reads these from the app's defaults domain. Keep checks and
+  # automatic updates enabled on trusted host apps.
+  sparkleOn = {
+    SUEnableAutomaticChecks = true;
+    SUAutomaticallyUpdate = true;
   };
 in
 {
@@ -39,23 +39,20 @@ in
 
     trackpad.Clicking = false;
 
-    # Ghostty turns Sparkle off in its own config (auto-update = off).
+    # Ghostty enables Sparkle in its own config (auto-update = download).
     # CustomUserPreferences writes per-key via `defaults write`, avoiding
     # Home Manager's `targets.darwin.defaults` (`defaults import`) which
     # clobbers unrelated preferences in these domains.
     CustomUserPreferences = {
-      "com.contextsformac.Contexts" = sparkleOff;
-      "dev.orbstack.OrbStack" = sparkleOff;
-      "org.hammerspoon.Hammerspoon" = sparkleOff;
-      "org.pqrs.Karabiner-Elements.Settings" = sparkleOff;
-      "org.yanex.marta" = sparkleOff;
-      "pl.maketheweb.TopNotch" = sparkleOff;
+      "dev.orbstack.OrbStack" = sparkleOn;
+      "org.hammerspoon.Hammerspoon" = sparkleOn;
+      "org.pqrs.Karabiner-Elements.Settings" = sparkleOn;
     };
   };
 
   # Login items have no nix-darwin option. Recorded so a later reconcile can
-  # see them: Contexts, Hammerspoon, TopNotch, Raycast, Gemini, Todoist, and
-  # OmniWM (its Start at Login switch, which settings.toml does not hold).
+  # see them: Hammerspoon, Raycast, Gemini, Todoist, and OmniWM (its Start at
+  # Login switch, which settings.toml does not hold).
   #
   # ~/Library/LaunchAgents/com.google.GoogleUpdater.wake.plist belongs to
   # Chrome, which rewrites it on update.

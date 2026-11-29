@@ -222,7 +222,7 @@
   "security.workspace.trust.enabled": true,
   "security.workspace.trust.startupPrompt": "always",
   "task.allowAutomaticTasks": "off",
-  "update.mode": "none",
+  "update.mode": "default",
   "extensions.autoUpdate": false,
   "remote.autoForwardPorts": false,
   "remote.restoreForwardedPorts": false,

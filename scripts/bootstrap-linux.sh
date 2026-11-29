@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Stage-0 Linux single-user Nix bootstrapper for dev-local (OrbStack),
-# dev-remote (Fly.io Sprites), and devcontainer. Assumes a clean VM/container.
+# Stage-0 Linux single-user Nix bootstrapper for dev-vm (OrbStack)
+# and devcontainer. Assumes a clean VM/container.
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: bootstrap-linux.sh [--profile <dev-local|dev-remote|devcontainer>]
+Usage: bootstrap-linux.sh [--profile <dev-vm|devcontainer>]
 EOF
 }
 
@@ -24,7 +24,7 @@ main() {
   export USER LOGNAME HOME
 
   DOTFILES_REPO="${DOTFILES_REPO:-https://github.com/denniskempin/dotfiles.git}"
-  local profile="dev-local"
+  local profile="dev-vm"
 
   while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -46,7 +46,7 @@ main() {
   done
 
   case "${profile}" in
-    dev-local | dev-remote | devcontainer) ;;
+    dev-vm | devcontainer) ;;
     *) echo "Unsupported profile: ${profile}" >&2; exit 1 ;;
   esac
 
@@ -76,9 +76,6 @@ main() {
   {
     echo "experimental-features = nix-command flakes"
     echo "substituters = https://cache.nixos.org"
-    if [ "${profile}" = "dev-remote" ] || [ -d /.sprite ]; then
-      echo "sandbox = false"
-    fi
   } > "${HOME}/.config/nix/nix.conf"
 
   local arch

@@ -1,7 +1,7 @@
-Host dev-local
+Host dev-vm
   HostName 127.0.0.1
   Port 32222
-  User dev-local
+  User dev-vm
   IdentityFile ~/.orbstack/ssh/id_ed25519
   IdentitiesOnly yes
   UserKnownHostsFile ~/.orbstack/ssh/known_hosts

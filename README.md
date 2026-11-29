@@ -14,24 +14,22 @@ Configuration for macOS and Linux machines.
   - `nix/home/` is home-manager config, with one top-level entry point per
     deployment type:
     - `darwin.nix` (macOS, including the `dev` CLI), `linux.nix` (Linux
-      workstations), `dev-local.nix` (local OrbStack `dev-local` VM),
-      `dev-remote.nix` (remote Fly.io Sprite `dev-remote` VM), and
+      workstations), `dev-vm.nix` (local OrbStack `dev-vm`), and
       `devcontainer.nix` (devcontainers).
-    - `common/` holds shared modules (`cli.nix`, `dev-vm-base.nix`,
-      `links-cli.nix`, `links.nix`, `git-signing.nix`, `linux-base.nix`,
-      `workstation.nix`).
+    - `common/` holds shared modules (`cli.nix`, `links-cli.nix`, `links.nix`,
+      `git-signing.nix`, `linux-base.nix`, `workstation.nix`).
     - `dev-vm/` holds the standalone guest bash script wrapped by
-      `dev-vm-base.nix` (`selfcheck.sh`).
+      `dev-vm.nix` (`selfcheck.sh`).
   - `nix/darwin/` is nix-darwin config shared by every Mac: Homebrew, system
     defaults, and the user account.
   - `nix/hosts/` has one file per Mac with its hostname and state version.
 - `scripts/` holds operational tooling:
   - `scripts/bootstrap-linux.sh` is the unified stage-0 Linux single-user Nix
-    bootstrapper for `dev-local-*`, `dev-remote-*`, and `devcontainer-*`
-    profiles (also invoked by `install.sh`).
+    bootstrapper for `dev-vm-*` and `devcontainer-*` profiles (also invoked by
+    `install.sh`).
   - `scripts/dev.py` implements the macOS `dev` CLI (installed via
-    `nix/home/darwin.nix`) for attaching, provisioning, and verifying VMs
-    (`dev [local|remote]`, `dev setup`, `dev verify`).
+    `nix/home/darwin.nix`) for attaching, provisioning, and verifying `dev-vm`
+    (`dev`, `dev setup`, `dev verify`).
   - `scripts/update.sh` checks and applies host updates (`check-host`,
     `apply-host`) independently from dev VM updates (`check-dev`, `apply-dev`
     with a 2-week soak delay).
@@ -53,13 +51,12 @@ Linux workstations: install Nix with flakes enabled, then run
 or architecture, add a `mkHome` entry in `flake.nix`. Fish plugins are pinned
 and installed automatically via Nix (`pkgs.fishPlugins.*`).
 
-Linux `dev-local-*`, `dev-remote-*`, and `devcontainer-*` profiles: `scripts/bootstrap-linux.sh`
-bootstraps single-user Nix and applies `dev-local-{aarch64,x86_64}`, `dev-remote-{aarch64,x86_64}`, or
+Linux `dev-vm-*` and `devcontainer-*` profiles: `scripts/bootstrap-linux.sh`
+bootstraps single-user Nix and applies `dev-vm-{aarch64,x86_64}` or
 `devcontainer-{aarch64,x86_64}` with `--impure` (so `$USER` and `$HOME` resolve
 from the guest environment; generic Linux workstations do not use this script).
 
-Dev VMs (from macOS): use the `dev` CLI (`dev setup local`, `dev setup remote`,
-`dev verify local`, `dev verify remote`, `dev local`, `dev remote`).
+Dev VM (from macOS): use the `dev` CLI (`dev setup`, `dev verify`, `dev`).
 See [docs/security.md](docs/security.md) for the isolation architecture.
 
 Without Nix: symlink the directories as listed in
